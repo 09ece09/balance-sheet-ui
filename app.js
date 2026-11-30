@@ -22,7 +22,8 @@ let state = {
   },
   records: [],
   fileSha: null,      // Required by GitHub Contents API when updating existing files
-  hasUnsaved: false
+  hasUnsaved: false,
+  pendingDeleteId: null
 };
 
 // ============================================================================
@@ -199,7 +200,6 @@ async function fetchFromGitHub() {
     });
 
     if (res.status === 404) {
-      // File doesn't exist yet in private repo — initialize empty state ready for first commit
       state.fileSha = null;
       state.records = [];
       setUnsaved(false);
@@ -355,15 +355,49 @@ function upsertRecord({ id, name, note, total, paid }) {
   renderAll();
 }
 
-function deleteRecord(id) {
-  if (!confirm('Delete this record? Remember to click "Save & Sync to GitHub" afterward.')) return;
-  state.records = state.records.filter(r => r.id !== id);
-  saveLocalCache();
-  setUnsaved(true);
-  renderAll();
+// Opens the custom Warning Popup Modal
+window.deleteRecord = function(id) {
+  const rec = state.records.find(r => r.id === id);
+  if (!rec) return;
+
+  state.pendingDeleteId = id;
+  document.getElementById('deleteTargetName').textContent =
+    `${rec.name} (${rec.id}) — Total: ${formatCurrency(rec.total)} | Remaining: ${formatCurrency(rec.remaining)}`;
+  document.getElementById('deleteConfirmModal').classList.remove('hidden');
+};
+
+function closeDeleteModal() {
+  state.pendingDeleteId = null;
+  document.getElementById('deleteConfirmModal').classList.add('hidden');
 }
 
-function quickMarkPaid(id) {
+// Permanently deletes the record and immediately commits to GitHub
+async function executePermanentDelete() {
+  const id = state.pendingDeleteId;
+  if (!id) return;
+
+  const confirmBtn = document.getElementById('confirmDeleteBtn');
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = 'Deleting...';
+
+  state.records = state.records.filter(r => r.id !== id);
+  saveLocalCache();
+  renderAll();
+  closeDeleteModal();
+
+  if (state.config.token) {
+    await saveToGitHub();
+    showToast('Record permanently deleted and synced to GitHub.');
+  } else {
+    setUnsaved(true);
+    showToast('Record permanently deleted locally.');
+  }
+
+  confirmBtn.disabled = false;
+  confirmBtn.textContent = 'Yes, Delete Permanently';
+}
+
+window.quickMarkPaid = function(id) {
   const rec = state.records.find(r => r.id === id);
   if (!rec) return;
   upsertRecord({
@@ -374,7 +408,7 @@ function quickMarkPaid(id) {
     paid: rec.total
   });
   showToast(`Marked "${rec.name}" as fully Paid.`);
-}
+};
 
 // ============================================================================
 // 5. GOOGLE DRIVE BACKUP (GOOGLE IDENTITY SERVICES + MULTIPART UPLOAD)
@@ -761,6 +795,10 @@ function bindEvents() {
     closeRecordModal();
     showToast('Record saved locally. Click "Save & Sync to GitHub" to commit.');
   });
+
+  // Delete Confirmation Modal
+  document.getElementById('cancelDeleteBtn').addEventListener('click', closeDeleteModal);
+  document.getElementById('confirmDeleteBtn').addEventListener('click', executePermanentDelete);
 
   // Settings Modal
   document.getElementById('closeSettingsBtn').addEventListener('click', closeSettingsModal);
