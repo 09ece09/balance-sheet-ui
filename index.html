@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Private Balance Sheet Manager</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Identity Services (OAuth 2.0 for Google Drive Backup) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen font-sans antialiased">
+
+  <!-- Top Navigation Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="bg-indigo-600 text-white p-2 rounded-lg font-bold text-lg tracking-tight">
+          ₹ / $
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-slate-900">Due &amp; Balance Sheet</h1>
+          <p class="text-xs text-slate-500">
+            Private Repo Sync (<span id="headerRepoLabel" class="font-mono text-indigo-600">09ece09/balance-sheet-data</span>)
+          </p>
+        </div>
+      </div>
+
+      <!-- Action Toolbar -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <span id="syncStatusBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
+          Not synced yet
+        </span>
+
+        <button id="loadBtn" type="button"
+          class="px-3.5 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+          Reload from GitHub
+        </button>
+
+        <button id="syncBtn" type="button"
+          class="px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition flex items-center gap-2">
+          <span>Save &amp; Sync to GitHub</span>
+        </button>
+
+        <button id="driveBackupBtn" type="button"
+          class="px-3.5 py-2 text-sm font-medium rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+          Backup to Google Drive
+        </button>
+
+        <div class="relative inline-block">
+          <button id="exportMenuBtn" type="button"
+            class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+            Export ▾
+          </button>
+          <div id="exportDropdown" class="hidden absolute right-0 mt-1 w-40 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-40">
+            <button id="exportJsonBtn" class="w-full text-left px-4 py-2 text-sm hover:bg-slate-100">Download JSON</button>
+            <button id="exportCsvBtn" class="w-full text-left px-4 py-2 text-sm hover:bg-slate-100">Download CSV</button>
+          </div>
+        </div>
+
+        <button id="openSettingsBtn" type="button"
+          class="px-3.5 py-2 text-sm font-medium rounded-lg bg-slate-800 hover:bg-slate-900 text-white transition">
+          ⚙ Settings
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+
+    <!-- Unsaved Changes Banner -->
+    <div id="unsavedBanner" class="hidden bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl flex items-center justify-between">
+      <span class="text-sm font-medium">You have local changes that haven't been committed to your private GitHub repository yet.</span>
+      <button id="bannerSyncBtn" class="text-sm font-semibold underline hover:text-amber-700">Sync Now →</button>
+    </div>
+
+    <!-- Summary Dashboard Cards -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <p class="text-sm font-medium text-slate-500">Total Amount</p>
+        <p id="cardTotalAmount" class="text-3xl font-bold text-slate-900 mt-1">0.00</p>
+        <p id="cardRecordCount" class="text-xs text-slate-400 mt-2">0 records</p>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <p class="text-sm font-medium text-slate-500">Total Paid</p>
+        <p id="cardTotalPaid" class="text-3xl font-bold text-emerald-600 mt-1">0.00</p>
+        <p id="cardPaidPercent" class="text-xs text-emerald-600/80 mt-2">0% collected</p>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <p class="text-sm font-medium text-slate-500">Total Remaining Due</p>
+        <p id="cardTotalRemaining" class="text-3xl font-bold text-rose-600 mt-1">0.00</p>
+        <p id="cardUnpaidCount" class="text-xs text-rose-600/80 mt-2">0 pending accounts</p>
+      </div>
+    </section>
+
+    <!-- Controls: Search, Filter & Add Record -->
+    <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div class="flex flex-1 flex-wrap items-center gap-3">
+        <input id="searchInput" type="text" placeholder="Search by name, note, or ID..."
+          class="w-full sm:w-72 px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+
+        <select id="statusFilter"
+          class="px-3.5 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <option value="ALL">All Statuses</option>
+          <option value="Unpaid">Unpaid</option>
+          <option value="Partial">Partial</option>
+          <option value="Paid">Paid</option>
+        </select>
+      </div>
+
+      <button id="openAddModalBtn" type="button"
+        class="px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+        + Add New Record
+      </button>
+    </section>
+
+    <!-- Balance Sheet Table -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-100 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-600">
+              <th class="py-3.5 px-4">ID</th>
+              <th class="py-3.5 px-4">Name</th>
+              <th class="py-3.5 px-4">Description / Note</th>
+              <th class="py-3.5 px-4 text-right">Total</th>
+              <th class="py-3.5 px-4 text-right">Paid</th>
+              <th class="py-3.5 px-4 text-right">Remaining</th>
+              <th class="py-3.5 px-4 text-center">Status</th>
+              <th class="py-3.5 px-4">Last Updated</th>
+              <th class="py-3.5 px-4 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="recordsTableBody" class="divide-y divide-slate-200 text-sm">
+            <tr>
+              <td colspan="9" class="py-10 text-center text-slate-400">
+                Configure your GitHub Token in <strong>Settings</strong> or add a record to begin.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add / Edit Record Modal -->
+  <div id="recordModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-5">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h2 id="recordModalTitle" class="text-lg font-bold text-slate-900">Add New Record</h2>
+        <button id="closeRecordModalBtn" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+      </div>
+
+      <form id="recordForm" class="space-y-4">
+        <input type="hidden" id="editRecordId" />
+
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Name *</label>
+          <input id="fieldName" type="text" required placeholder="Client / Person / Vendor name"
+            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Description / Note</label>
+          <input id="fieldNote" type="text" placeholder="Invoice #104, Project milestone, etc."
+            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Total Amount *</label>
+            <input id="fieldTotal" type="number" step="0.01" min="0" required placeholder="0.00"
+              class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Paid Amount *</label>
+            <input id="fieldPaid" type="number" step="0.01" min="0" required placeholder="0.00"
+              class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Live Preview of Remaining & Status -->
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center justify-between text-sm">
+          <div>
+            <span class="text-slate-500">Remaining:</span>
+            <strong id="previewRemaining" class="ml-1 text-slate-900">0.00</strong>
+          </div>
+          <span id="previewStatus" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700">
+            Unpaid
+          </span>
+        </div>
+
+        <div class="flex justify-end gap-2.5 pt-2">
+          <button type="button" id="cancelRecordBtn"
+            class="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 hover:bg-slate-50">
+            Cancel
+          </button>
+          <button type="submit"
+            class="px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white">
+            Save Record
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Storage &amp; Backup Settings</h2>
+          <p class="text-xs text-slate-500">Stored strictly in your browser's <code>localStorage</code>.</p>
+        </div>
+        <button id="closeSettingsBtn" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+      </div>
+
+      <form id="settingsForm" class="space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">GitHub Owner *</label>
+            <input id="cfgOwner" type="text" required value="09ece09"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Private Data Repo *</label>
+            <input id="cfgRepo" type="text" required value="balance-sheet-data"
+              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">File Path in Private Repo *</label>
+          <input id="cfgPath" type="text" required value="data.json"
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+            GitHub Fine-Grained PAT * <span class="text-slate-400 font-normal">(Contents: Read &amp; Write on balance-sheet-data)</span>
+          </label>
+          <input id="cfgToken" type="password" required placeholder="github_pat_..."
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
+        </div>
+
+        <div class="border-t border-slate-100 pt-3">
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+            Optional Master Passphrase <span class="text-slate-400 font-normal">(Client-side AES-GCM encryption)</span>
+          </label>
+          <input id="cfgPassphrase" type="password" placeholder="Leave blank for plain JSON in private repo"
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+          <p class="text-[11px] text-slate-400 mt-1">
+            If set, data is encrypted with AES-256-GCM before leaving your browser. You must use the same passphrase to decrypt later.
+          </p>
+        </div>
+
+        <div class="border-t border-slate-100 pt-3">
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">
+            Google Cloud OAuth Client ID <span class="text-slate-400 font-normal">(For Google Drive Backup)</span>
+          </label>
+          <input id="cfgGoogleClientId" type="text" placeholder="1234567890-abc.apps.googleusercontent.com"
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
+          <p class="text-[11px] text-slate-400 mt-1">
+            Add <code>https://09ece09.github.io</code> to Authorized JavaScript origins in Google Cloud Console.
+          </p>
+        </div>
+
+        <div class="flex items-center justify-between pt-3">
+          <button type="button" id="clearSettingsBtn" class="text-xs text-rose-600 hover:underline">
+            Clear Saved Credentials
+          </button>
+          <div class="flex gap-2">
+            <button type="button" id="cancelSettingsBtn"
+              class="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 hover:bg-slate-50">
+              Cancel
+            </button>
+            <button type="submit"
+              class="px-4 py-2 text-sm font-semibold rounded-lg bg-slate-900 hover:bg-slate-800 text-white">
+              Save &amp; Connect
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
