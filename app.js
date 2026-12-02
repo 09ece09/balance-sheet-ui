@@ -47,7 +47,7 @@ function initialize() {
   loadSyncHistory();
   bindEvents();
   applySavedTheme();
-  updateDashboardGreeting();
+  updateDashboardDate();
   renderAll();
   renderSettingsAccess();
   if (state.config.token) {
@@ -332,6 +332,10 @@ function recordSyncEvent(status, message) {
     console.warn('Could not save sync history:', error);
   }
   updateSettingsDashboard();
+  if (state.activeView === 'dashboard') {
+    renderShopHealth(state.records.filter(record => record.remaining > 0), state.records.reduce((sum, record) => sum + record.remaining, 0));
+    refreshIcons();
+  }
 }
 
 function setUnsaved(value) {
@@ -963,6 +967,7 @@ function renderDashboard() {
   animateMetric(byId('cardDueToday'), dueTodayIds.size, value => String(Math.round(value)));
   animateMetric(byId('cardCollectedMonth'), collectedMonth, formatCurrency);
   byId('cardUnpaidCount').textContent = `${owing.length} ${owing.length === 1 ? 'customer' : 'customers'} with a balance`;
+  renderShopHealth(owing, totalDue);
 
   const preview = owing.slice().sort((a, b) => b.remaining - a.remaining).slice(0, 4);
   byId('dashboardCustomers').innerHTML = preview.length
@@ -973,6 +978,44 @@ function renderDashboard() {
   byId('activityFeed').innerHTML = activityFeedMarkup(5);
   byId('activityPageFeed').innerHTML = activityFeedMarkup();
   refreshIcons();
+}
+
+function renderShopHealth(owing, totalDue) {
+  const totalCharged = state.records.reduce((sum, record) => sum + record.total, 0);
+  const totalPaid = state.records.reduce((sum, record) => sum + record.paid, 0);
+  const collectionRate = totalCharged > 0 ? Math.round(totalPaid / totalCharged * 100) : null;
+  const needsFollowUp = owing.some(record => daysPending(record) >= 30);
+  const status = needsFollowUp ? 'Needs attention' : owing.length ? 'On track' : 'Excellent';
+  const statusIcon = needsFollowUp ? 'circle-alert' : owing.length ? 'clock-3' : 'circle-check';
+  const message = needsFollowUp
+    ? 'Some balances have been waiting for 30 days or more.'
+    : owing.length
+      ? `${owing.length} ${owing.length === 1 ? 'customer has' : 'customers have'} a balance to follow up.`
+      : 'No outstanding customer balances.';
+
+  byId('shopHealthMessage').textContent = totalDue > 0 ? message : 'Your customer balances are all up to date.';
+  byId('shopHealthRate').textContent = collectionRate === null ? '—' : `${collectionRate}%`;
+  byId('shopHealthFollowUps').textContent = String(owing.length);
+  byId('shopHealthLastSync').textContent = dashboardSyncLabel();
+
+  const statusPill = byId('shopHealthStatus');
+  statusPill.classList.toggle('is-attention', needsFollowUp);
+  statusPill.classList.toggle('is-on-track', !needsFollowUp && owing.length > 0);
+  statusPill.innerHTML = `<i data-lucide="${statusIcon}"></i><span>${status}</span>`;
+}
+
+function dashboardSyncLabel() {
+  if (!state.config.token) return 'On this device';
+  if (!state.lastSyncAt) return 'Not synced yet';
+
+  const syncedAt = new Date(state.lastSyncAt).getTime();
+  if (!Number.isFinite(syncedAt)) return 'Not available';
+  const elapsedMinutes = Math.floor(Math.max(0, Date.now() - syncedAt) / 60000);
+  if (elapsedMinutes < 1) return 'Just now';
+  if (elapsedMinutes < 60) return `${elapsedMinutes} min ago`;
+  const elapsedHours = Math.floor(elapsedMinutes / 60);
+  if (elapsedHours < 24) return `${elapsedHours} hr ago`;
+  return relativeDate(state.lastSyncAt);
 }
 
 function renderSpotlight(owing) {
@@ -1338,13 +1381,9 @@ function isSameMonth(value, date) {
   return candidate.getFullYear() === date.getFullYear() && candidate.getMonth() === date.getMonth();
 }
 
-function updateDashboardGreeting() {
+function updateDashboardDate() {
   const now = new Date();
-  const hour = now.getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const heading = byId('dashboardGreeting');
   const date = byId('dashboardDate');
-  heading.firstChild.textContent = greeting;
   date.textContent = new Intl.DateTimeFormat('en-IN', {
     weekday: 'short',
     day: 'numeric',
@@ -2070,6 +2109,25 @@ function bindEvents() {
         closeStatInsight();
         openAddCustomer();
         break;
+      case 'quick-payment': {
+        closeStatInsight();
+        const owing = state.records.filter(record => record.remaining > 0)
+          .sort((a, b) => b.remaining - a.remaining || a.name.localeCompare(b.name));
+        if (owing.length === 1) {
+          openEntryModal(owing[0].id, 'payment');
+          break;
+        }
+        state.currentFilter = 'ALL';
+        state.customerSort = 'due';
+        state.villageFilter = '';
+        byId('searchInput').value = '';
+        navigateTo('customers');
+        renderCustomers();
+        showToast(owing.length
+          ? 'Choose a customer to record their payment.'
+          : 'No customers have a balance to collect yet.', 'info');
+        break;
+      }
       case 'due': openEntryModal(id, 'due'); break;
       case 'payment':
         closeStatInsight();

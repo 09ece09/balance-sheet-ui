@@ -50,9 +50,15 @@
   <main class="app-shell">
     <section class="view active" data-view="dashboard" id="dashboardView">
       <div class="welcome-row">
-        <div class="welcome-copy"><p class="eyebrow"><span class="eyebrow-dot"></span> YOUR SHOP, IN CONTROL</p><div class="welcome-title-row"><h1 id="dashboardGreeting">Good day<span class="heading-period">.</span></h1><span class="dashboard-date"><i data-lucide="calendar-days"></i><time id="dashboardDate"></time></span></div><p class="welcome-subtitle">A clear view of your shop’s outstanding balances.</p></div>
-        <button class="button button-primary desktop-add" type="button" data-action="add-customer"><i data-lucide="user-round-plus"></i> Add customer</button>
+        <div class="welcome-copy"><p class="eyebrow"><span class="eyebrow-dot"></span> SHOP FINANCES · AT A GLANCE</p><div class="welcome-title-row"><h1 id="dashboardTitle">Every customer. <span>Every balance.</span></h1></div><p class="welcome-subtitle">One clear place to manage dues, payments, and collections.</p><span class="dashboard-date"><i data-lucide="calendar-days"></i><time id="dashboardDate"></time></span></div>
       </div>
+
+      <nav class="dashboard-quick-actions" aria-label="Quick actions">
+        <button class="quick-action quick-action-primary" type="button" data-action="add-customer"><i data-lucide="user-round-plus"></i><span>Add customer</span><i class="quick-action-arrow" data-lucide="arrow-up-right"></i></button>
+        <button class="quick-action" type="button" data-action="quick-payment"><i data-lucide="badge-indian-rupee"></i><span>Record payment</span><i class="quick-action-arrow" data-lucide="arrow-up-right"></i></button>
+        <button class="quick-action" type="button" data-navigate="customers"><i data-lucide="users-round"></i><span>View customers</span><i class="quick-action-arrow" data-lucide="arrow-up-right"></i></button>
+        <button class="quick-action" type="button" data-navigate="analytics"><i data-lucide="chart-no-axes-combined"></i><span>Analytics</span><i class="quick-action-arrow" data-lucide="arrow-up-right"></i></button>
+      </nav>
 
       <div id="unsavedBanner" class="unsaved-banner hidden"><span><i data-lucide="cloud-off"></i> Changes saved on this device, not yet synced.</span><button id="bannerSyncBtn" type="button">Sync now <i data-lucide="arrow-up-right"></i></button></div>
 
@@ -70,6 +76,19 @@
         <article class="stat-card stat-collected" role="button" tabindex="0" data-stat-insight="financial" aria-label="Open monthly financial report">
           <div class="stat-top"><span class="stat-icon"><i data-lucide="badge-indian-rupee"></i></span><span class="trend trend-green"><i data-lucide="arrow-down-left"></i> This month</span></div><p class="stat-label">Collected this month</p><strong class="stat-value"><span class="currency">₹</span><span id="cardCollectedMonth">0</span></strong><p class="stat-foot">Payments recorded this month</p><span class="stat-orb"></span>
         </article>
+      </section>
+
+      <section class="shop-health panel" aria-labelledby="shopHealthHeading">
+        <div class="shop-health-main">
+          <span class="shop-health-icon"><i data-lucide="heart-pulse"></i></span>
+          <div class="shop-health-copy"><p class="eyebrow">SHOP HEALTH</p><h2 id="shopHealthHeading">A clear view of your business</h2><p id="shopHealthMessage">Your customer balances will appear here.</p></div>
+          <span id="shopHealthStatus" class="shop-health-status"><i data-lucide="circle-check"></i><span>Excellent</span></span>
+        </div>
+        <div class="shop-health-metrics">
+          <div><span>Collection rate</span><strong id="shopHealthRate">—</strong></div>
+          <div><span>Follow-ups needed</span><strong id="shopHealthFollowUps">0</strong></div>
+          <div><span>Last sync</span><strong id="shopHealthLastSync">On this device</strong></div>
+        </div>
       </section>
 
       <section id="spotlightPanel" class="panel spotlight-panel hidden" aria-labelledby="spotlightHeading">
