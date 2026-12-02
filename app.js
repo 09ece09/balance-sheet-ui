@@ -24,9 +24,13 @@ const state = {
   syncRequested: false,
   pendingDeleteId: null,
   currentFilter: 'ALL',
+  customerSort: 'due',
+  villageFilter: '',
   activeView: 'dashboard',
   chart: null,
-  profileChart: null
+  profileChart: null,
+  insightCharts: [],
+  activeInsightTrigger: null
 };
 const metricAnimationFrames = new WeakMap();
 
@@ -714,15 +718,31 @@ function filteredRecords() {
   const query = byId('searchInput').value.trim().toLocaleLowerCase();
   return state.records.filter(record =>
     (state.currentFilter === 'ALL' || record.status === state.currentFilter) &&
+    (!state.villageFilter || record.village.trim() === state.villageFilter) &&
     matchesSearch(record, query)
   ).sort((a, b) => {
-    if (a.remaining > 0 && b.remaining === 0) return -1;
-    if (b.remaining > 0 && a.remaining === 0) return 1;
+    if (state.customerSort === 'az') return a.name.localeCompare(b.name);
+    if (state.customerSort === 'recent') {
+      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime() || a.name.localeCompare(b.name);
+    }
     return b.remaining - a.remaining || a.name.localeCompare(b.name);
   });
 }
 
+function renderVillageFilter() {
+  const select = byId('villageFilterSelect');
+  const villages = Array.from(new Set(state.records.map(record => record.village.trim()).filter(Boolean)))
+    .sort((a, b) => a.localeCompare(b));
+  if (!villages.includes(state.villageFilter)) state.villageFilter = '';
+  select.innerHTML = `<option value="all">All villages</option>${villages.map((village, index) =>
+    `<option value="${index}" data-village="${escapeHtml(village)}">${escapeHtml(village)}</option>`
+  ).join('')}`;
+  select.value = state.villageFilter ? String(villages.indexOf(state.villageFilter)) : 'all';
+}
+
 function renderCustomers() {
+  renderVillageFilter();
+  byId('customerSortSelect').value = state.customerSort;
   const records = filteredRecords();
   byId('customerGrid').innerHTML = records.map(customerCardMarkup).join('');
   byId('customerGrid').classList.toggle('hidden', records.length === 0);
@@ -782,9 +802,355 @@ function renderDashboard() {
     ? preview.map(record => `<div class="mini-customer" data-action="profile" data-id="${escapeHtml(record.id)}">${avatarMarkup(record, true)}<div class="mini-info"><strong>${escapeHtml(record.name)}</strong><small>${escapeHtml(record.village || 'Village not added')} · ${escapeHtml(relativeDate(record.updatedAt))}</small></div><span class="mini-balance">₹${formatCurrency(record.remaining)}</span></div>`).join('')
     : `<div class="empty-state"><span class="empty-icon"><i data-lucide="sparkles"></i></span><h3>All caught up</h3><p>Customers with a balance will appear here.</p></div>`;
 
+  renderSpotlight(owing);
   byId('activityFeed').innerHTML = activityFeedMarkup(5);
   byId('activityPageFeed').innerHTML = activityFeedMarkup();
   refreshIcons();
+}
+
+function renderSpotlight(owing) {
+  const panel = byId('spotlightPanel');
+  if (!owing.length) {
+    panel.classList.add('hidden');
+    return;
+  }
+
+  const record = owing.slice().sort((a, b) =>
+    daysPending(b) - daysPending(a) || b.remaining - a.remaining || a.name.localeCompare(b.name)
+  )[0];
+  const phone = String(record.mobile || '').replace(/[^\d+]/g, '');
+  const pending = daysPending(record);
+  byId('spotlightContent').innerHTML = `
+    <div class="spotlight-customer">
+      ${avatarMarkup(record, false)}
+      <div class="spotlight-identity"><h3>${escapeHtml(record.name)}</h3><p>${escapeHtml(record.village || 'Village not added')}${phone ? ` · ${escapeHtml(record.mobile)}` : ''}</p></div>
+      <div class="spotlight-balance"><small>Outstanding</small><strong>₹${formatCurrency(record.remaining)}</strong></div>
+      <div class="spotlight-pending"><small>Days pending</small><strong>${pending ? `${pending} days` : 'New due'}</strong></div>
+    </div>
+    <div class="spotlight-actions">
+      <button class="button button-primary" type="button" data-action="payment" data-id="${escapeHtml(record.id)}"><i data-lucide="badge-indian-rupee"></i> Receive payment</button>
+      ${phone ? `<a class="button button-soft" href="tel:${escapeHtml(phone)}"><i data-lucide="phone"></i> Call customer</a>` : ''}
+      <button class="button button-soft" type="button" data-action="profile" data-id="${escapeHtml(record.id)}"><i data-lucide="user-round"></i> View profile</button>
+    </div>`;
+  panel.classList.remove('hidden');
+}
+
+function sendReminder(id) {
+  const record = state.records.find(item => item.id === id);
+  if (!record) return;
+  const digits = String(record.mobile || '').replace(/\D/g, '');
+  if (!digits) {
+    showToast(`${record.name} does not have a mobile number saved.`, 'error');
+    return;
+  }
+  const whatsappNumber = digits.length === 10 ? `91${digits}` : digits;
+  const message = `Hello ${record.name}, a friendly reminder that ₹${formatCurrency(record.remaining)} is outstanding at our medical shop. Please let us know if you have already paid.`;
+  const url = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+  showToast('Review the reminder in WhatsApp before sending.', 'success');
+}
+
+function activateStatCard(card) {
+  if (card.dataset.transitioning) return;
+  const insight = card.dataset.statInsight;
+  const open = () => {
+    if (insight === 'customers') {
+      state.currentFilter = 'ALL';
+      state.customerSort = 'due';
+      state.villageFilter = '';
+      byId('searchInput').value = '';
+      byId('customerSortSelect').value = state.customerSort;
+      renderCustomers();
+      navigateTo('customers');
+      return;
+    }
+    openStatInsight(insight, card);
+  };
+
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof card.animate !== 'function') {
+    open();
+    return;
+  }
+  card.dataset.transitioning = 'true';
+  const animation = card.animate([
+    { transform: 'perspective(1100px) rotateY(0deg) scale(1)', opacity: 1 },
+    { transform: 'perspective(1100px) rotateY(78deg) scale(.93)', opacity: .76, offset: .48 },
+    { transform: 'perspective(1100px) rotateY(0deg) scale(1)', opacity: 1 }
+  ], { duration: 420, easing: 'cubic-bezier(.22,.7,.25,1)' });
+  animation.onfinish = () => {
+    delete card.dataset.transitioning;
+    open();
+  };
+}
+
+function openStatInsight(kind, trigger) {
+  const content = byId('statInsightContent');
+  const modal = byId('statInsightModal');
+  const views = {
+    outstanding: {
+      eyebrow: 'DEBT DASHBOARD',
+      title: 'Outstanding customers',
+      subtitle: 'A clear view of balances that still need attention.',
+      markup: outstandingInsightMarkup
+    },
+    activity: {
+      eyebrow: 'ACTIVITY CENTER',
+      title: "Today's activity",
+      subtitle: 'Every due and payment, in one easy-to-follow timeline.',
+      markup: activityInsightMarkup
+    },
+    financial: {
+      eyebrow: 'FINANCIAL REPORT',
+      title: 'Monthly collection',
+      subtitle: 'Track collections, weekly momentum and your top payers.',
+      markup: financialInsightMarkup
+    }
+  };
+  const view = views[kind];
+  if (!view) return;
+
+  destroyInsightCharts();
+  state.activeInsightTrigger = trigger;
+  byId('statInsightEyebrow').textContent = view.eyebrow;
+  byId('statInsightTitle').textContent = view.title;
+  byId('statInsightSubtitle').textContent = view.subtitle;
+  content.innerHTML = view.markup();
+  modal.classList.remove('hidden');
+  document.body.classList.add('insight-open');
+  refreshIcons();
+  window.requestAnimationFrame(() => {
+    if (!modal.classList.contains('hidden')) renderInsightCharts(kind);
+  });
+  byId('closeStatInsightBtn').focus({ preventScroll: true });
+}
+
+function closeStatInsight() {
+  const modal = byId('statInsightModal');
+  if (modal.classList.contains('hidden')) return;
+  modal.classList.add('hidden');
+  document.body.classList.remove('insight-open');
+  destroyInsightCharts();
+  const trigger = state.activeInsightTrigger;
+  state.activeInsightTrigger = null;
+  if (trigger && trigger.isConnected) trigger.focus({ preventScroll: true });
+}
+
+function destroyInsightCharts() {
+  state.insightCharts.forEach(chart => chart.destroy());
+  state.insightCharts = [];
+}
+
+function outstandingInsightMarkup() {
+  const owing = state.records.filter(record => record.remaining > 0)
+    .sort((a, b) => b.remaining - a.remaining || daysPending(b) - daysPending(a));
+  if (!owing.length) {
+    return `<div class="insight-empty"><span class="empty-icon"><i data-lucide="circle-check"></i></span><h3>You're all caught up</h3><p>There are no outstanding balances to follow up right now.</p><button class="button button-primary" type="button" data-action="add-customer"><i data-lucide="user-round-plus"></i> Add customer</button></div>`;
+  }
+
+  const total = owing.reduce((sum, record) => sum + record.remaining, 0);
+  const top = owing[0];
+  const villageTotals = new Map();
+  owing.forEach(record => {
+    const village = record.village.trim() || 'Village not added';
+    villageTotals.set(village, (villageTotals.get(village) || 0) + record.remaining);
+  });
+  const villages = Array.from(villageTotals.entries()).sort((a, b) => b[1] - a[1]);
+  const maxVillageDue = Math.max(1, ...villages.map(([, amount]) => amount));
+  const villageRows = villages.map(([village, amount]) => `
+    <div class="insight-rank-row"><span class="insight-rank-name">${escapeHtml(village)}</span><strong>₹${formatCurrency(amount)}</strong><span class="insight-rank-track"><i style="width:${Math.round(amount / maxVillageDue * 100)}%"></i></span></div>`).join('');
+  const defaulters = owing.slice(0, 5).map((record, index) => `
+    <div class="insight-defaulter"><span class="insight-rank-index">${index + 1}</span><div><strong>${escapeHtml(record.name)}</strong><small>${escapeHtml(record.village || 'Village not added')} · ${daysPending(record)} days pending</small></div><strong>₹${formatCurrency(record.remaining)}</strong></div>`).join('');
+  const customers = owing.map(record => `
+    <article class="insight-customer-row">${avatarMarkup(record, true)}<div class="insight-customer-copy"><button type="button" data-action="profile" data-id="${escapeHtml(record.id)}">${escapeHtml(record.name)}</button><small>${escapeHtml(record.village || 'Village not added')} · ${daysPending(record)} days pending</small></div>${reminderMarkup(record)}<strong class="insight-customer-amount">₹${formatCurrency(record.remaining)}</strong><button class="insight-pay-button" type="button" data-action="payment" data-id="${escapeHtml(record.id)}"><i data-lucide="badge-indian-rupee"></i><span>Receive</span></button></article>`).join('');
+
+  return `
+    <div class="insight-summary-row">
+      <div class="insight-total-card"><span>Outstanding balance</span><strong>₹${formatCurrency(total)}</strong><small>${owing.length} ${owing.length === 1 ? 'customer' : 'customers'} with a balance</small></div>
+      <div class="insight-primary-actions"><button class="button button-soft" type="button" data-action="reminder" data-id="${escapeHtml(top.id)}"><i data-lucide="message-circle"></i> Send reminder</button><button class="button button-primary" type="button" data-action="payment" data-id="${escapeHtml(top.id)}"><i data-lucide="badge-indian-rupee"></i> Record payment</button></div>
+    </div>
+    <div class="insight-two-column">
+      <section class="insight-panel"><div class="insight-panel-heading"><div><p class="eyebrow">WHERE IT'S OWED</p><h3>Due by village</h3></div><i data-lucide="map-pinned"></i></div><div class="insight-pie-wrap"><canvas id="insightPieChart" aria-label="Outstanding dues by village"></canvas></div><div class="insight-rank-list">${villageRows}</div></section>
+      <section class="insight-panel"><div class="insight-panel-heading"><div><p class="eyebrow">FOLLOW UP FIRST</p><h3>Top defaulters</h3></div><i data-lucide="chart-no-axes-column-increasing"></i></div><div class="insight-defaulter-list">${defaulters}</div></section>
+    </div>
+    <section class="insight-panel insight-customer-panel"><div class="insight-panel-heading"><div><p class="eyebrow">CUSTOMER BALANCES</p><h3>Outstanding customers</h3></div><span class="insight-count">${owing.length}</span></div><div class="insight-customer-list">${customers}</div></section>`;
+}
+
+function activityInsightMarkup() {
+  const transactions = getAllTransactions();
+  if (!transactions.length) {
+    return `<div class="insight-empty"><span class="empty-icon"><i data-lucide="history"></i></span><h3>No activity yet</h3><p>Customer dues and payments will appear here as you record them.</p><button class="button button-primary" type="button" data-action="add-customer"><i data-lucide="user-round-plus"></i> Add customer</button></div>`;
+  }
+
+  const groups = new Map();
+  transactions.forEach(transaction => {
+    const label = relativeDate(transaction.createdAt);
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(transaction);
+  });
+  return `<div class="activity-insight-list">${Array.from(groups.entries()).map(([label, items]) => `
+    <section class="activity-day-group"><h3>${escapeHtml(label)}</h3>${items.map(transaction => {
+      const customer = state.records.find(record => record.id === transaction.customerId);
+      const time = new Date(transaction.createdAt);
+      const timeLabel = Number.isNaN(time.getTime()) ? 'Time unavailable' : time.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      const actionLabel = transaction.type === 'payment' ? 'Payment received' : 'New due';
+      const amountSign = transaction.type === 'payment' ? '−' : '+';
+      return `<article class="activity-insight-item"><span class="activity-insight-marker ${transaction.type}"><i data-lucide="${transaction.type === 'payment' ? 'arrow-down-left' : 'plus'}"></i></span><time>${escapeHtml(timeLabel)}</time><div class="activity-insight-copy"><strong>${escapeHtml(transaction.customerName)}</strong><span>${actionLabel}${transaction.note ? ` · ${escapeHtml(transaction.note)}` : ''}${customer && customer.remaining > 0 ? ` · ${daysPending(customer)} days pending` : ''}</span></div><strong class="activity-insight-amount ${transaction.type}">${amountSign}₹${formatCurrency(transaction.amount)}</strong></article>`;
+    }).join('')}</section>`).join('')}</div>`;
+}
+
+function financialInsightMarkup() {
+  const now = new Date();
+  const payments = getAllTransactions().filter(transaction => transaction.type === 'payment');
+  const currentMonth = payments.filter(transaction => isSameMonth(transaction.createdAt, now));
+  const previousMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const previousMonth = payments.filter(transaction => isSameMonth(transaction.createdAt, previousMonthDate))
+    .reduce((sum, transaction) => sum + Number(transaction.amount), 0);
+  const currentTotal = currentMonth.reduce((sum, transaction) => sum + Number(transaction.amount), 0);
+  const weeklyDays = Array.from({ length: 7 }, (_, index) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + index)
+  );
+  const weeklyTotal = payments.filter(transaction => weeklyDays.some(day => isSameDay(transaction.createdAt, day)))
+    .reduce((sum, transaction) => sum + Number(transaction.amount), 0);
+  let trend = previousMonth === 0
+    ? (currentTotal > 0 ? 'New collections this month' : 'No collections last month')
+    : `${currentTotal >= previousMonth ? '+' : ''}${Math.round((currentTotal - previousMonth) / previousMonth * 100)}% vs last month`;
+
+  const payingCustomers = state.records.map(record => ({
+    record,
+    total: currentMonth.filter(transaction => transaction.customerId === record.id)
+      .reduce((sum, transaction) => sum + Number(transaction.amount), 0)
+  })).filter(item => item.total > 0).sort((a, b) => b.total - a.total).slice(0, 5);
+  const payerRows = payingCustomers.length ? payingCustomers.map((item, index) => `
+    <div class="insight-defaulter"><span class="insight-rank-index">${index + 1}</span><div><strong>${escapeHtml(item.record.name)}</strong><small>${escapeHtml(item.record.village || 'Village not added')}</small></div><strong class="insight-positive">₹${formatCurrency(item.total)}</strong></div>`).join('')
+    : '<p class="insight-muted">Payments recorded this month will appear here.</p>';
+
+  return `
+    <div class="finance-summary-grid">
+      <article class="finance-summary-card"><span>Collected this month</span><strong>₹${formatCurrency(currentTotal)}</strong><small><i data-lucide="calendar-days"></i> ${escapeHtml(now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' }))}</small></article>
+      <article class="finance-summary-card"><span>Collected this week</span><strong>₹${formatCurrency(weeklyTotal)}</strong><small><i data-lucide="calendar-range"></i> Last 7 days</small></article>
+      <article class="finance-summary-card"><span>Collection trend</span><strong class="${currentTotal >= previousMonth ? 'insight-positive' : 'insight-negative'}">${escapeHtml(trend)}</strong><small><i data-lucide="chart-no-axes-combined"></i> Compared with previous month</small></article>
+    </div>
+    <div class="insight-two-column finance-charts">
+      <section class="insight-panel"><div class="insight-panel-heading"><div><p class="eyebrow">LAST 7 DAYS</p><h3>Weekly collection</h3></div><i data-lucide="chart-spline"></i></div><div class="insight-line-chart"><canvas id="insightWeeklyChart" aria-label="Weekly collections"></canvas></div></section>
+      <section class="insight-panel"><div class="insight-panel-heading"><div><p class="eyebrow">MONTH OVER MONTH</p><h3>Collection history</h3></div><i data-lucide="chart-no-axes-combined"></i></div><div class="insight-line-chart"><canvas id="insightMonthlyChart" aria-label="Monthly collection history"></canvas></div></section>
+    </div>
+    <section class="insight-panel"><div class="insight-panel-heading"><div><p class="eyebrow">THANK YOU FOR THEIR TRUST</p><h3>Top paying customers</h3></div><i data-lucide="users-round"></i></div><div class="insight-defaulter-list">${payerRows}</div></section>`;
+}
+
+function renderInsightCharts(kind) {
+  const canvases = Array.from(byId('statInsightContent').querySelectorAll('canvas'));
+  if (typeof Chart === 'undefined') {
+    canvases.forEach(canvas => {
+      const message = document.createElement('p');
+      message.className = 'insight-muted chart-unavailable';
+      message.textContent = 'Charts need an internet connection to load.';
+      canvas.replaceWith(message);
+    });
+    return;
+  }
+
+  if (kind === 'outstanding') {
+    const villageTotals = new Map();
+    state.records.filter(record => record.remaining > 0).forEach(record => {
+      const village = record.village.trim() || 'Village not added';
+      villageTotals.set(village, (villageTotals.get(village) || 0) + record.remaining);
+    });
+    const entries = Array.from(villageTotals.entries()).sort((a, b) => b[1] - a[1]);
+    const canvas = byId('insightPieChart');
+    if (!canvas || !entries.length) return;
+    state.insightCharts.push(new Chart(canvas, {
+      type: 'doughnut',
+      data: {
+        labels: entries.map(([village]) => village),
+        datasets: [{
+          data: entries.map(([, amount]) => amount),
+          backgroundColor: ['#347cf5', '#16b9a2', '#f4a340', '#8b72e8', '#e96579', '#53a7d4'],
+          borderColor: document.body.classList.contains('dark') ? '#172a3b' : '#fff',
+          borderWidth: 3,
+          hoverOffset: 7
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '62%',
+        animation: { duration: 650, easing: 'easeOutQuart' },
+        plugins: {
+          legend: { position: 'bottom', labels: { color: chartTextColor(), usePointStyle: true, padding: 17, font: { family: 'DM Sans', size: 10 } } },
+          tooltip: { callbacks: { label: item => ` ${item.label} · ₹${formatCurrency(item.raw)}` } }
+        }
+      }
+    }));
+    return;
+  }
+
+  if (kind !== 'financial') return;
+  const payments = getAllTransactions().filter(transaction => transaction.type === 'payment');
+  const today = new Date();
+  const weekDays = Array.from({ length: 7 }, (_, index) =>
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6 + index)
+  );
+  const weeklyTotals = weekDays.map(day => payments
+    .filter(transaction => isSameDay(transaction.createdAt, day))
+    .reduce((sum, transaction) => sum + Number(transaction.amount), 0));
+  const months = Array.from({ length: 6 }, (_, index) =>
+    new Date(today.getFullYear(), today.getMonth() - 5 + index, 1)
+  );
+  const monthlyTotals = months.map(month => payments
+    .filter(transaction => isSameMonth(transaction.createdAt, month))
+    .reduce((sum, transaction) => sum + Number(transaction.amount), 0));
+
+  createInsightLineChart(
+    'insightWeeklyChart',
+    weekDays.map(day => day.toLocaleDateString('en-IN', { weekday: 'short' })),
+    weeklyTotals,
+    '#10b981'
+  );
+  createInsightLineChart(
+    'insightMonthlyChart',
+    months.map(month => month.toLocaleDateString('en-IN', { month: 'short' })),
+    monthlyTotals,
+    '#347cf5'
+  );
+}
+
+function createInsightLineChart(canvasId, labels, values, color) {
+  const canvas = byId(canvasId);
+  if (!canvas) return;
+  const context = canvas.getContext('2d');
+  const gradient = context.createLinearGradient(0, 0, 0, 230);
+  gradient.addColorStop(0, document.body.classList.contains('dark') ? 'rgba(52,124,245,.3)' : 'rgba(52,124,245,.2)');
+  gradient.addColorStop(1, 'rgba(52,124,245,0)');
+  state.insightCharts.push(new Chart(context, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data: values,
+        fill: true,
+        backgroundColor: gradient,
+        borderColor: color,
+        borderWidth: 3,
+        pointRadius: 3,
+        pointHoverRadius: 6,
+        pointBackgroundColor: color,
+        tension: .38
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 650, easing: 'easeOutQuart' },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: item => ` ₹${formatCurrency(item.raw)}` } }
+      },
+      scales: {
+        x: { grid: { display: false }, border: { display: false }, ticks: { color: chartTextColor(), font: { family: 'DM Sans', size: 9 } } },
+        y: { beginAtZero: true, border: { display: false }, grid: { color: document.body.classList.contains('dark') ? 'rgba(148,163,184,.1)' : 'rgba(148,163,184,.15)' }, ticks: { color: chartTextColor(), font: { family: 'DM Sans', size: 9 }, callback: value => `₹${formatCurrency(value)}` } }
+      }
+    }
+  }));
 }
 
 function activityFeedMarkup(limit) {
@@ -1267,6 +1633,15 @@ function bindEvents() {
 
   byId('searchInput').addEventListener('input', renderCustomers);
   byId('voiceSearchBtn').addEventListener('click', startVoiceSearch);
+  byId('customerSortSelect').addEventListener('change', event => {
+    state.customerSort = event.currentTarget.value;
+    renderCustomers();
+  });
+  byId('villageFilterSelect').addEventListener('change', event => {
+    const option = event.currentTarget.selectedOptions[0];
+    state.villageFilter = option.dataset.village || '';
+    renderCustomers();
+  });
   document.querySelectorAll('.filter-chip').forEach(button => {
     button.addEventListener('click', () => {
       state.currentFilter = button.dataset.filter;
@@ -1310,24 +1685,45 @@ function bindEvents() {
   byId('closeEntryModalBtn').addEventListener('click', closeEntryModal);
   byId('cancelEntryBtn').addEventListener('click', closeEntryModal);
   byId('closeProfileModalBtn').addEventListener('click', closeProfile);
+  byId('closeStatInsightBtn').addEventListener('click', closeStatInsight);
+  byId('statInsightModal').addEventListener('click', event => {
+    if (event.target === event.currentTarget) closeStatInsight();
+  });
   byId('cancelDeleteBtn').addEventListener('click', closeDeleteModal);
   byId('confirmDeleteBtn').addEventListener('click', executeDelete);
 
   document.addEventListener('click', event => {
-    if (!event.target.closest('.menu-wrap')) byId('exportDropdown').classList.add('hidden');
-    const navigation = event.target.closest('[data-navigate]');
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    if (!target.closest('.menu-wrap')) byId('exportDropdown').classList.add('hidden');
+    const statCard = target.closest('[data-stat-insight]');
+    if (statCard) {
+      activateStatCard(statCard);
+      return;
+    }
+    const navigation = target.closest('[data-navigate]');
     if (navigation) {
       event.preventDefault();
       navigateTo(navigation.dataset.navigate);
     }
-    const action = event.target.closest('[data-action]');
+    const action = target.closest('[data-action]');
     if (!action) return;
     const id = action.dataset.id;
     switch (action.dataset.action) {
-      case 'add-customer': openAddCustomer(); break;
+      case 'add-customer':
+        closeStatInsight();
+        openAddCustomer();
+        break;
       case 'due': openEntryModal(id, 'due'); break;
-      case 'payment': openEntryModal(id, 'payment'); break;
-      case 'profile': renderProfile(id); break;
+      case 'payment':
+        closeStatInsight();
+        openEntryModal(id, 'payment');
+        break;
+      case 'profile':
+        closeStatInsight();
+        renderProfile(id);
+        break;
+      case 'reminder': sendReminder(id); break;
       case 'edit':
         closeProfile();
         openEditCustomer(id);
@@ -1336,6 +1732,20 @@ function bindEvents() {
       default: break;
     }
   });
+
+  document.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const card = target && target.closest('.stat-card[data-stat-insight]');
+    if (!card) return;
+    const bounds = card.getBoundingClientRect();
+    const ripple = document.createElement('span');
+    ripple.className = 'card-ripple';
+    ripple.style.left = `${event.clientX - bounds.left}px`;
+    ripple.style.top = `${event.clientY - bounds.top}px`;
+    card.appendChild(ripple);
+    ripple.addEventListener('animationend', () => ripple.remove(), { once: true });
+  }, { passive: true });
 
   const depthCardSelector = '.stat-card, .customer-card, .panel';
   let activeDepthCard = null;
@@ -1372,11 +1782,20 @@ function bindEvents() {
   }, { passive: true });
 
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
-    closeRecordModal();
-    closeEntryModal();
-    closeProfile();
-    closeDeleteModal();
-    byId('exportDropdown').classList.add('hidden');
+    const target = event.target instanceof Element ? event.target : null;
+    const statCard = target && target.closest('[data-stat-insight]');
+    if (statCard && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      activateStatCard(statCard);
+      return;
+    }
+    if (event.key === 'Escape') {
+      closeRecordModal();
+      closeEntryModal();
+      closeProfile();
+      closeDeleteModal();
+      closeStatInsight();
+      byId('exportDropdown').classList.add('hidden');
+    }
   });
 }

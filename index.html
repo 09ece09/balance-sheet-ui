@@ -57,10 +57,24 @@
       <div id="unsavedBanner" class="unsaved-banner hidden"><span><i data-lucide="cloud-off"></i> Changes saved on this device, not yet synced.</span><button id="bannerSyncBtn" type="button">Sync now <i data-lucide="arrow-up-right"></i></button></div>
 
       <section class="stats-grid" aria-label="Shop overview">
-        <article class="stat-card stat-due is-zero"><div class="stat-top"><span class="stat-icon"><i data-lucide="wallet"></i></span><span id="outstandingTrend" class="trend trend-clear"><i id="outstandingTrendIcon" data-lucide="circle-check"></i><span id="outstandingTrendLabel">All clear</span></span></div><p class="stat-label">Total outstanding</p><strong class="stat-value"><span class="currency">₹</span><span id="cardTotalRemaining">0</span></strong><p id="cardUnpaidCount" class="stat-foot">0 customers with a balance</p><span class="stat-orb"></span></article>
-        <article class="stat-card stat-customers"><div class="stat-top"><span class="stat-icon"><i data-lucide="users-round"></i></span><span class="trend trend-blue"><i data-lucide="shield-check"></i> Your customers</span></div><p class="stat-label">Total customers</p><strong class="stat-value" id="cardCustomerCount">0</strong><p class="stat-foot">Saved privately on this device</p><span class="stat-orb"></span></article>
-        <article class="stat-card stat-today"><div class="stat-top"><span class="stat-icon"><i data-lucide="calendar-clock"></i></span><span class="trend trend-orange"><i data-lucide="clock-3"></i> Today</span></div><p class="stat-label">Due activity today</p><strong class="stat-value" id="cardDueToday">0</strong><p class="stat-foot">Customers with due activity today</p><span class="stat-orb"></span></article>
-        <article class="stat-card stat-collected"><div class="stat-top"><span class="stat-icon"><i data-lucide="badge-indian-rupee"></i></span><span class="trend trend-green"><i data-lucide="arrow-down-left"></i> This month</span></div><p class="stat-label">Collected this month</p><strong class="stat-value"><span class="currency">₹</span><span id="cardCollectedMonth">0</span></strong><p class="stat-foot">Payments recorded this month</p><span class="stat-orb"></span></article>
+        <article class="stat-card stat-due is-zero" role="button" tabindex="0" data-stat-insight="outstanding" aria-label="Open outstanding balance details">
+          <div class="stat-top"><span class="stat-icon"><i data-lucide="wallet"></i></span><span id="outstandingTrend" class="trend trend-clear"><i id="outstandingTrendIcon" data-lucide="circle-check"></i><span id="outstandingTrendLabel">All clear</span></span></div>
+          <p class="stat-label">Total outstanding</p><strong class="stat-value"><span class="currency">₹</span><span id="cardTotalRemaining">0</span></strong><p id="cardUnpaidCount" class="stat-foot">0 customers with a balance</p><span class="stat-orb"></span>
+        </article>
+        <article class="stat-card stat-customers" role="button" tabindex="0" data-stat-insight="customers" aria-label="Open customer directory">
+          <div class="stat-top"><span class="stat-icon"><i data-lucide="users-round"></i></span><span class="trend trend-blue"><i data-lucide="shield-check"></i> Your customers</span></div><p class="stat-label">Total customers</p><strong class="stat-value" id="cardCustomerCount">0</strong><p class="stat-foot">Saved privately on this device</p><span class="stat-orb"></span>
+        </article>
+        <article class="stat-card stat-today" role="button" tabindex="0" data-stat-insight="activity" aria-label="Open today's activity center">
+          <div class="stat-top"><span class="stat-icon"><i data-lucide="calendar-clock"></i></span><span class="trend trend-orange"><i data-lucide="clock-3"></i> Today</span></div><p class="stat-label">Due activity today</p><strong class="stat-value" id="cardDueToday">0</strong><p class="stat-foot">Customers with due activity today</p><span class="stat-orb"></span>
+        </article>
+        <article class="stat-card stat-collected" role="button" tabindex="0" data-stat-insight="financial" aria-label="Open monthly financial report">
+          <div class="stat-top"><span class="stat-icon"><i data-lucide="badge-indian-rupee"></i></span><span class="trend trend-green"><i data-lucide="arrow-down-left"></i> This month</span></div><p class="stat-label">Collected this month</p><strong class="stat-value"><span class="currency">₹</span><span id="cardCollectedMonth">0</span></strong><p class="stat-foot">Payments recorded this month</p><span class="stat-orb"></span>
+        </article>
+      </section>
+
+      <section id="spotlightPanel" class="panel spotlight-panel hidden" aria-labelledby="spotlightHeading">
+        <div class="spotlight-heading"><div><p class="eyebrow">PERSONAL FOLLOW-UP</p><h2 id="spotlightHeading"><i data-lucide="sparkles"></i> Needs attention</h2></div><span class="spotlight-mark"><i data-lucide="badge-alert"></i> Priority</span></div>
+        <div id="spotlightContent"></div>
       </section>
 
       <div class="dashboard-columns">
@@ -80,6 +94,10 @@
       <div class="view-heading"><div><p class="eyebrow">YOUR CUSTOMER BOOK</p><h1>Customers<span class="heading-period">.</span></h1><p class="welcome-subtitle">Find a customer or update a balance in seconds.</p></div><button class="button button-primary desktop-add" type="button" data-action="add-customer"><i data-lucide="user-round-plus"></i> Add customer</button></div>
       <div class="search-panel">
         <label class="search-box"><i data-lucide="search"></i><input id="searchInput" type="search" placeholder="Search name, village or mobile…" autocomplete="off"><button id="voiceSearchBtn" type="button" aria-label="Search by voice" title="Search by voice"><i data-lucide="mic"></i></button></label>
+        <div class="directory-tools">
+          <label class="directory-select"><i data-lucide="arrow-down-wide-narrow"></i><select id="customerSortSelect" aria-label="Sort customers"><option value="due">Highest due</option><option value="recent">Recently updated</option><option value="az">Name A–Z</option></select></label>
+          <label class="directory-select"><i data-lucide="map-pinned"></i><select id="villageFilterSelect" aria-label="Filter by village"><option value="ALL">All villages</option></select></label>
+        </div>
         <div class="filter-row" role="group" aria-label="Filter customers">
           <button class="filter-chip active" type="button" data-filter="ALL">All <span id="filterAllCount">0</span></button>
           <button class="filter-chip" type="button" data-filter="Unpaid">Unpaid <span id="filterUnpaidCount">0</span></button>
@@ -172,6 +190,13 @@
 
   <div id="deleteConfirmModal" class="modal-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="deleteTitle">
     <div class="modal-card compact-modal"><div class="modal-heading"><div><p class="eyebrow">PLEASE CONFIRM</p><h2 id="deleteTitle">Delete customer?</h2></div><span class="delete-mark"><i data-lucide="triangle-alert"></i></span></div><p class="settings-intro">This removes the customer and their transaction history from this device and from the next sync.</p><p id="deleteTargetName" class="delete-target"></p><div class="modal-actions"><button id="cancelDeleteBtn" class="button button-soft" type="button">Keep customer</button><button id="confirmDeleteBtn" class="button button-danger" type="button">Delete permanently</button></div></div>
+  </div>
+
+  <div id="statInsightModal" class="modal-backdrop stat-insight-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="statInsightTitle" aria-describedby="statInsightSubtitle">
+    <section class="stat-insight-card">
+      <header class="stat-insight-header"><div><p id="statInsightEyebrow" class="eyebrow">SHOP INSIGHTS</p><h2 id="statInsightTitle">Details</h2><p id="statInsightSubtitle" class="insight-subtitle"></p></div><button id="closeStatInsightBtn" class="icon-button" type="button" aria-label="Close details"><i data-lucide="x"></i></button></header>
+      <div id="statInsightContent" class="stat-insight-content"></div>
+    </section>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
