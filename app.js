@@ -28,6 +28,7 @@ const state = {
   chart: null,
   profileChart: null
 };
+const metricAnimationFrames = new WeakMap();
 
 document.addEventListener('DOMContentLoaded', initialize);
 
@@ -36,6 +37,7 @@ function initialize() {
   loadLocalCache();
   bindEvents();
   applySavedTheme();
+  updateDashboardGreeting();
   renderAll();
   if (state.config.token) {
     fetchFromGitHub();
@@ -760,10 +762,10 @@ function renderDashboard() {
     .filter(transaction => transaction.type === 'payment' && isSameMonth(transaction.createdAt, now))
     .reduce((sum, transaction) => sum + Number(transaction.amount), 0);
 
-  byId('cardTotalRemaining').textContent = formatCurrency(totalDue);
-  byId('cardCustomerCount').textContent = state.records.length;
-  byId('cardDueToday').textContent = dueTodayIds.size;
-  byId('cardCollectedMonth').textContent = formatCurrency(collectedMonth);
+  animateMetric(byId('cardTotalRemaining'), totalDue, formatCurrency);
+  animateMetric(byId('cardCustomerCount'), state.records.length, value => String(Math.round(value)));
+  animateMetric(byId('cardDueToday'), dueTodayIds.size, value => String(Math.round(value)));
+  animateMetric(byId('cardCollectedMonth'), collectedMonth, formatCurrency);
   byId('cardUnpaidCount').textContent = `${owing.length} ${owing.length === 1 ? 'customer' : 'customers'} with a balance`;
 
   const preview = owing.slice().sort((a, b) => b.remaining - a.remaining).slice(0, 4);
@@ -792,6 +794,56 @@ function isSameDay(value, date) {
 function isSameMonth(value, date) {
   const candidate = new Date(value);
   return candidate.getFullYear() === date.getFullYear() && candidate.getMonth() === date.getMonth();
+}
+
+function updateDashboardGreeting() {
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const heading = byId('dashboardGreeting');
+  const date = byId('dashboardDate');
+  heading.firstChild.textContent = greeting;
+  date.textContent = new Intl.DateTimeFormat('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short'
+  }).format(now);
+  date.dateTime = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0')
+  ].join('-');
+}
+
+function animateMetric(element, target, format) {
+  const next = Number(target);
+  if (!element || !Number.isFinite(next)) return;
+
+  const current = Number(element.dataset.metricCurrent);
+  const start = Number.isFinite(current) ? current : 0;
+  const previousFrame = metricAnimationFrames.get(element);
+  if (previousFrame) cancelAnimationFrame(previousFrame);
+
+  if (start === next || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    element.dataset.metricCurrent = String(next);
+    element.textContent = format(next);
+    return;
+  }
+
+  const startedAt = performance.now();
+  const update = timestamp => {
+    const progress = Math.min((timestamp - startedAt) / 560, 1);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    const value = start + (next - start) * eased;
+    element.dataset.metricCurrent = String(value);
+    element.textContent = progress === 1 ? format(next) : format(Math.round(value));
+    if (progress < 1) {
+      metricAnimationFrames.set(element, requestAnimationFrame(update));
+    } else {
+      metricAnimationFrames.delete(element);
+    }
+  };
+  metricAnimationFrames.set(element, requestAnimationFrame(update));
 }
 
 function renderAnalytics() {
@@ -1275,6 +1327,40 @@ function bindEvents() {
       default: break;
     }
   });
+
+  const depthCardSelector = '.stat-card, .customer-card, .panel';
+  let activeDepthCard = null;
+  const resetDepthCard = card => {
+    if (!card) return;
+    card.style.setProperty('--tilt-x', '0deg');
+    card.style.setProperty('--tilt-y', '0deg');
+  };
+
+  document.addEventListener('pointermove', event => {
+    if (event.pointerType === 'touch' || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    const target = event.target instanceof Element ? event.target : null;
+    let card = target && target.closest(depthCardSelector);
+    if (!card && activeDepthCard) {
+      const bounds = activeDepthCard.getBoundingClientRect();
+      const margin = 12;
+      if (event.clientX >= bounds.left - margin && event.clientX <= bounds.right + margin &&
+          event.clientY >= bounds.top - margin && event.clientY <= bounds.bottom + margin) {
+        card = activeDepthCard;
+      }
+    }
+    if (activeDepthCard && activeDepthCard !== card) resetDepthCard(activeDepthCard);
+    activeDepthCard = card;
+    if (!card) return;
+
+    const bounds = card.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
+    const y = Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height));
+    const tilt = card.matches('.stat-card') ? 12 : card.matches('.customer-card') ? 7 : 3;
+    card.style.setProperty('--tilt-x', `${((0.5 - y) * tilt).toFixed(2)}deg`);
+    card.style.setProperty('--tilt-y', `${((x - 0.5) * tilt).toFixed(2)}deg`);
+    card.style.setProperty('--glow-x', `${(x * 100).toFixed(1)}%`);
+    card.style.setProperty('--glow-y', `${(y * 100).toFixed(1)}%`);
+  }, { passive: true });
 
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
