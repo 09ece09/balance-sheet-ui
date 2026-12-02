@@ -214,7 +214,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 .entry-customer { margin: -7px 0 0; color: var(--muted); font-size: 12px; }
 .amount-input { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-solid); }
 .amount-input span { padding-left: 13px; color: #8290a6; font: 700 16px 'Manrope', sans-serif; }
-.amount-input input { border: 0; box-shadow: none !important; font: 750 21px 'Manrope', sans-serif; }
+.amount-input input { min-width: 0; width: auto; flex: 1 1 0; border: 0; box-shadow: none !important; font: 750 21px 'Manrope', sans-serif; }
+.amount-input input:focus-visible { outline: none; }
 .profile-modal { position: relative; width: min(590px, 100%); padding: 0; overflow: hidden; }
 .profile-close { position: absolute; z-index: 2; top: 14px; right: 14px; background: rgba(255,255,255,.68); }
 .profile-hero { position: relative; padding: 31px 25px 22px; background: radial-gradient(circle at 88% 2%, rgba(91,163,255,.3), transparent 38%), linear-gradient(135deg, #edf5ff, #f8fbff); }
