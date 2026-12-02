@@ -11,7 +11,7 @@ Open `index.html` in a modern browser, or publish this folder with GitHub Pages.
 1. Create a **private** GitHub repository for your data.
 2. Create a fine-grained personal access token limited to that repository, with **Contents: read and write** permission.
 3. In MedLedger Pro, open **Settings**, enter the GitHub username, repository, data file path (default `data.json`), and token, then save.
-4. Choose **Sync** to load or save records.
+4. Choose **Sync** to load or save records. Once connected, new customers, edits, payments, due entries, and deletions automatically sync to GitHub shortly after you save; the **Sync** button remains available for an immediate sync.
 5. Optionally set an encryption passphrase. The browser encrypts the data with AES-256-GCM before upload. Keep the passphrase safe; it cannot be recovered if lost.
 
 The token and encryption passphrase are stored in this browser's local storage. This is a static client-side app, not a secret-management service: use a dedicated, least-privilege token, do not use a shared/public device, and revoke the token if the device is lost or access should end. The customer-data repository must remain private.

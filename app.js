@@ -18,6 +18,10 @@ const state = {
   records: [],
   fileSha: null,
   hasUnsaved: false,
+  revision: 0,
+  autoSyncTimer: null,
+  syncPromise: null,
+  syncRequested: false,
   pendingDeleteId: null,
   currentFilter: 'ALL',
   activeView: 'dashboard',
@@ -205,8 +209,10 @@ function setUnsaved(value) {
 
 function setRecordsAndSave() {
   saveLocalCache();
+  state.revision += 1;
   setUnsaved(true);
   renderAll();
+  scheduleAutoSync();
 }
 
 function getGitHubApiUrl() {
@@ -223,6 +229,7 @@ async function fetchFromGitHub() {
     return;
   }
 
+  const startingRevision = state.revision;
   setSyncBadge('Connecting…', 'busy');
   try {
     const response = await fetch(`${getGitHubApiUrl()}?t=${Date.now()}`, {
@@ -231,6 +238,12 @@ async function fetchFromGitHub() {
 
     if (response.status === 404) {
       state.fileSha = null;
+      if (state.revision !== startingRevision) {
+        setUnsaved(true);
+        renderAll();
+        scheduleAutoSync();
+        return;
+      }
       if (state.records.length) {
         setUnsaved(true);
         renderAll();
@@ -254,6 +267,12 @@ async function fetchFromGitHub() {
     if (!records) throw new Error('The data file must contain a customer array or an object with a records array.');
 
     state.fileSha = data.sha;
+    if (state.revision !== startingRevision) {
+      setUnsaved(true);
+      renderAll();
+      scheduleAutoSync();
+      return;
+    }
     state.records = records.map(normalizeRecord);
     saveLocalCache();
     setUnsaved(false);
@@ -267,16 +286,49 @@ async function fetchFromGitHub() {
   }
 }
 
-async function saveToGitHub() {
+function scheduleAutoSync() {
+  if (!state.config.token) return;
+  window.clearTimeout(state.autoSyncTimer);
+  setSyncBadge('Auto-sync queued', 'busy');
+  state.autoSyncTimer = window.setTimeout(() => {
+    state.autoSyncTimer = null;
+    saveToGitHub({ automatic: true });
+  }, 1000);
+}
+
+function saveToGitHub(options) {
+  const automatic = Boolean(options && options.automatic);
   if (!state.config.token) {
+    if (automatic) return Promise.resolve();
     showToast('Connect a private GitHub repository in Settings before syncing.', 'error');
     navigateTo('settings');
-    return;
+    return Promise.resolve();
+  }
+
+  window.clearTimeout(state.autoSyncTimer);
+  state.autoSyncTimer = null;
+  if (state.syncPromise) {
+    state.syncRequested = true;
+    return state.syncPromise;
   }
 
   const syncButton = byId('syncBtn');
   syncButton.disabled = true;
-  setSyncBadge('Syncing…', 'busy');
+  const operation = performGitHubSync(automatic).finally(() => {
+    state.syncPromise = null;
+    syncButton.disabled = false;
+    if (state.syncRequested && state.config.token) {
+      state.syncRequested = false;
+      saveToGitHub({ automatic: true });
+    }
+  });
+  state.syncPromise = operation;
+  return operation;
+}
+
+async function performGitHubSync(automatic) {
+  const revision = state.revision;
+  setSyncBadge(automatic ? 'Auto-syncing…' : 'Syncing…', 'busy');
   try {
     const plainPayload = JSON.stringify(state.records, null, 2);
     const content = state.config.passphrase
@@ -295,17 +347,21 @@ async function saveToGitHub() {
     });
     const result = await readGitHubResponse(response, 'Could not save data to GitHub');
     state.fileSha = result.content && result.content.sha ? result.content.sha : state.fileSha;
-    saveLocalCache();
-    setUnsaved(false);
     const syncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    setSyncBadge(`Synced ${syncedAt}`, 'ok');
-    showToast('Your customer data has been synced to your private repository.', 'success');
+    if (revision === state.revision) {
+      setUnsaved(false);
+      setSyncBadge(`${automatic ? 'Auto-synced' : 'Synced'} ${syncedAt}`, 'ok');
+      if (!automatic) showToast('Your customer data has been synced to your private repository.', 'success');
+    } else {
+      setUnsaved(true);
+      setSyncBadge('Syncing latest…', 'busy');
+      state.syncRequested = true;
+    }
   } catch (error) {
     console.error(error);
     setSyncBadge('Sync failed', 'error');
     showToast(`Could not sync: ${error.message}`, 'error');
-  } finally {
-    syncButton.disabled = false;
+    state.syncRequested = false;
   }
 }
 
@@ -715,11 +771,17 @@ function renderDashboard() {
     ? preview.map(record => `<div class="mini-customer" data-action="profile" data-id="${escapeHtml(record.id)}">${avatarMarkup(record, true)}<div class="mini-info"><strong>${escapeHtml(record.name)}</strong><small>${escapeHtml(record.village || 'Village not added')} · ${escapeHtml(relativeDate(record.updatedAt))}</small></div><span class="mini-balance">₹${formatCurrency(record.remaining)}</span></div>`).join('')
     : `<div class="empty-state"><span class="empty-icon"><i data-lucide="sparkles"></i></span><h3>All caught up</h3><p>Customers with a balance will appear here.</p></div>`;
 
-  const activity = getAllTransactions().slice(0, 5);
-  byId('activityFeed').innerHTML = activity.length
-    ? activity.map(transaction => `<div class="activity-item"><span class="activity-icon ${transaction.type}"><i data-lucide="${transaction.type === 'payment' ? 'arrow-down-left' : 'plus'}"></i></span><div class="activity-copy"><strong>${escapeHtml(transaction.customerName)}</strong><span>${transaction.type === 'payment' ? 'Payment received' : 'Due added'}${transaction.note ? ` · ${escapeHtml(transaction.note)}` : ''} · ${escapeHtml(relativeDate(transaction.createdAt))}</span></div><span class="activity-amount">${transaction.type === 'payment' ? '−' : '+'}₹${formatCurrency(transaction.amount)}</span></div>`).join('')
-    : `<div class="empty-state"><span class="empty-icon"><i data-lucide="history"></i></span><h3>No activity yet</h3><p>Customer dues and payments will show up here.</p></div>`;
+  byId('activityFeed').innerHTML = activityFeedMarkup(5);
+  byId('activityPageFeed').innerHTML = activityFeedMarkup();
   refreshIcons();
+}
+
+function activityFeedMarkup(limit) {
+  const activity = getAllTransactions();
+  const visible = Number.isInteger(limit) ? activity.slice(0, limit) : activity;
+  return visible.length
+    ? visible.map(transaction => `<div class="activity-item"><span class="activity-icon ${transaction.type}"><i data-lucide="${transaction.type === 'payment' ? 'arrow-down-left' : 'plus'}"></i></span><div class="activity-copy"><strong>${escapeHtml(transaction.customerName)}</strong><span>${transaction.type === 'payment' ? 'Payment received' : 'Due added'}${transaction.note ? ` · ${escapeHtml(transaction.note)}` : ''} · ${escapeHtml(relativeDate(transaction.createdAt))}</span></div><span class="activity-amount">${transaction.type === 'payment' ? '−' : '+'}₹${formatCurrency(transaction.amount)}</span></div>`).join('')
+    : `<div class="empty-state"><span class="empty-icon"><i data-lucide="history"></i></span><h3>No activity yet</h3><p>Customer dues and payments will show up here.</p></div>`;
 }
 
 function isSameDay(value, date) {
@@ -818,7 +880,13 @@ function navigateTo(view) {
   if (!document.querySelector(`[data-view="${view}"]`)) return;
   state.activeView = view;
   document.querySelectorAll('.view').forEach(section => section.classList.toggle('active', section.dataset.view === view));
-  document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.navigate === view));
+  document.querySelectorAll('[data-navigate]').forEach(button => {
+    const active = button.dataset.navigate === view;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  if (view === 'settings') populateSettingsForm();
   if (view === 'analytics') renderAnalytics();
   window.scrollTo({ top: 0, behavior: 'smooth' });
   refreshIcons();
@@ -1092,10 +1160,6 @@ function bindEvents() {
   byId('loadBtn').addEventListener('click', fetchFromGitHub);
   byId('bannerSyncBtn').addEventListener('click', saveToGitHub);
   byId('themeToggle').addEventListener('click', toggleTheme);
-  byId('openSettingsBtn').addEventListener('click', () => {
-    populateSettingsForm();
-    navigateTo('settings');
-  });
   byId('exportMenuBtn').addEventListener('click', event => {
     event.stopPropagation();
     openExportMenu();

@@ -21,6 +21,12 @@
       <span class="brand-mark"><i data-lucide="cross"></i></span>
       <span class="brand-copy"><strong>MedLedger <em>Pro</em></strong><small>Smart medical due management</small></span>
     </a>
+    <nav class="desktop-nav" aria-label="Main navigation">
+      <button class="desktop-nav-link home-nav active" type="button" data-navigate="dashboard" aria-current="page"><i data-lucide="house"></i><span>Home</span></button>
+      <button class="desktop-nav-link" type="button" data-navigate="customers"><i data-lucide="users-round"></i><span>Customers</span></button>
+      <button class="desktop-nav-link" type="button" data-navigate="analytics"><i data-lucide="chart-no-axes-combined"></i><span>Analytics</span></button>
+      <button class="desktop-nav-link" type="button" data-navigate="activity"><i data-lucide="activity"></i><span>Activity</span></button>
+    </nav>
     <div class="header-actions">
       <span id="syncStatusBadge" class="sync-pill"><span class="sync-dot"></span><span id="syncLabel">Local only</span></span>
       <button id="themeToggle" class="icon-button" type="button" aria-label="Toggle dark mode" title="Toggle theme"><i data-lucide="moon"></i></button>
@@ -34,7 +40,7 @@
         </div>
       </div>
       <button id="syncBtn" class="button button-primary header-sync" type="button"><i data-lucide="cloud-upload"></i><span>Sync</span></button>
-      <button id="openSettingsBtn" class="icon-button" type="button" aria-label="Settings" title="Settings"><i data-lucide="settings-2"></i></button>
+      <button id="openSettingsBtn" class="icon-button" type="button" data-navigate="settings" aria-label="Settings" title="Settings"><i data-lucide="settings-2"></i></button>
     </div>
   </header>
 
@@ -60,7 +66,7 @@
           <div id="dashboardCustomers" class="mini-customer-list"></div>
         </section>
         <section class="panel activity-panel">
-          <div class="section-heading"><div><p class="eyebrow">RECENT UPDATES</p><h2>Activity</h2></div><span class="section-icon"><i data-lucide="activity"></i></span></div>
+          <div class="section-heading"><div><p class="eyebrow">RECENT UPDATES</p><h2>Activity</h2></div><button class="text-button" type="button" data-navigate="activity">View all <i data-lucide="arrow-right"></i></button></div>
           <div id="activityFeed" class="activity-feed"></div>
         </section>
       </div>
@@ -84,7 +90,7 @@
     </section>
 
     <section class="view" data-view="analytics" id="analyticsView">
-      <div class="view-heading"><div><p class="eyebrow">A LITTLE MORE CLARITY</p><h1>Insights<span class="heading-period">.</span></h1><p class="welcome-subtitle">See collections, outstanding balances and active villages.</p></div></div>
+      <div class="view-heading"><div><p class="eyebrow">A LITTLE MORE CLARITY</p><h1>Analytics<span class="heading-period">.</span></h1><p class="welcome-subtitle">See collections, outstanding balances and active villages.</p></div></div>
       <div class="analytics-grid">
         <section class="panel chart-panel"><div class="section-heading"><div><p class="eyebrow">CASH FLOW</p><h2>Monthly collections</h2></div><span class="chart-caption">Last 6 months</span></div><div class="chart-wrap"><canvas id="monthlyChart" aria-label="Monthly collections chart"></canvas></div></section>
         <section class="panel list-panel"><div class="section-heading"><div><p class="eyebrow">FOLLOW UP FIRST</p><h2>Top outstanding</h2></div><span class="section-icon"><i data-lucide="bar-chart-3"></i></span></div><div id="topDueList" class="rank-list"></div></section>
@@ -92,11 +98,16 @@
       </div>
     </section>
 
+    <section class="view" data-view="activity" id="activityView">
+      <div class="view-heading"><div><p class="eyebrow">EVERY UPDATE, IN ONE PLACE</p><h1>Activity<span class="heading-period">.</span></h1><p class="welcome-subtitle">A running record of customer dues and payments.</p></div></div>
+      <section class="panel activity-page-panel"><div class="section-heading"><div><p class="eyebrow">RECENT UPDATES</p><h2>Transaction history</h2></div><span class="section-icon"><i data-lucide="history"></i></span></div><div id="activityPageFeed" class="activity-feed"></div></section>
+    </section>
+
     <section class="view" data-view="settings" id="settingsView">
       <div class="view-heading"><div><p class="eyebrow">YOUR DATA, YOUR CHOICE</p><h1>Settings<span class="heading-period">.</span></h1><p class="welcome-subtitle">Connect private storage and choose how to keep a backup.</p></div></div>
       <div class="settings-grid">
         <section class="panel settings-panel"><div class="section-heading"><div><p class="eyebrow">PRIVATE CLOUD SYNC</p><h2>GitHub storage</h2></div><span class="section-icon"><i data-lucide="github"></i></span></div>
-          <p class="settings-intro">Your site is static. GitHub stores your encrypted or plain JSON file in a private repository; your access token is kept in this browser only.</p>
+          <p class="settings-intro">Your site is static. GitHub stores your encrypted or plain JSON file in a private repository; your access token is kept in this browser only. With a token saved, customer changes automatically sync shortly after you save. You can still use Sync any time.</p>
           <form id="settingsForm" class="form-grid">
             <label class="field"><span>GitHub username</span><input id="cfgOwner" type="text" required autocomplete="username" placeholder="your-username"></label>
             <label class="field"><span>Private repository</span><input id="cfgRepo" type="text" required placeholder="medledger-data"></label>
@@ -113,10 +124,10 @@
   </main>
 
   <nav class="bottom-nav" aria-label="Main navigation">
-    <button class="nav-item active" type="button" data-navigate="dashboard"><i data-lucide="layout-dashboard"></i><span>Home</span></button>
+    <button class="nav-item active" type="button" data-navigate="dashboard" aria-current="page"><i data-lucide="house"></i><span>Home</span></button>
     <button class="nav-item" type="button" data-navigate="customers"><i data-lucide="users-round"></i><span>Customers</span></button>
     <button class="nav-add" type="button" data-action="add-customer" aria-label="Add customer"><i data-lucide="plus"></i></button>
-    <button class="nav-item" type="button" data-navigate="analytics"><i data-lucide="chart-no-axes-combined"></i><span>Insights</span></button>
+    <button class="nav-item" type="button" data-navigate="analytics"><i data-lucide="chart-no-axes-combined"></i><span>Analytics</span></button>
     <button class="nav-item" type="button" data-navigate="settings"><i data-lucide="settings-2"></i><span>Settings</span></button>
   </nav>
 
