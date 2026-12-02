@@ -1,17 +1,12 @@
 /**
- * Due / Unpaid / Balance Sheet Manager
- * Architecture:
- *  - Hosted publicly on GitHub Pages (https://09ece09.github.io/balance-sheet-ui/)
- *  - Reads/Writes `data.json` to a separate PRIVATE GitHub repo (`balance-sheet-data`)
- *  - Optional client-side AES-256-GCM encryption via Web Crypto API
- *  - Direct backup to Google Drive via Google Identity Services (drive.file scope)
+ * MedLedger Pro — static, browser-first customer due manager.
+ * GitHub Contents API and Google Drive are optional storage/backup destinations.
  */
-
 const STORAGE_KEY = 'bs_manager_config_v1';
 const LOCAL_CACHE_KEY = 'bs_manager_records_cache_v1';
+const THEME_KEY = 'medledger_theme_v1';
 
-// Application State
-let state = {
+const state = {
   config: {
     owner: '09ece09',
     repo: 'balance-sheet-data',
@@ -21,76 +16,354 @@ let state = {
     googleClientId: ''
   },
   records: [],
-  fileSha: null,      // Required by GitHub Contents API when updating existing files
+  fileSha: null,
   hasUnsaved: false,
-  pendingDeleteId: null
+  pendingDeleteId: null,
+  currentFilter: 'ALL',
+  activeView: 'dashboard',
+  chart: null,
+  profileChart: null
 };
 
-// ============================================================================
-// 1. INITIALIZATION & SETTINGS MANAGEMENT
-// ============================================================================
+document.addEventListener('DOMContentLoaded', initialize);
 
-document.addEventListener('DOMContentLoaded', () => {
+function initialize() {
   loadConfigFromStorage();
+  loadLocalCache();
   bindEvents();
-  updateHeaderRepoLabel();
-
+  applySavedTheme();
+  renderAll();
   if (state.config.token) {
     fetchFromGitHub();
   } else {
-    loadLocalCache();
-    renderAll();
-    openSettingsModal();
+    setSyncBadge('Local only', 'idle');
   }
-});
+  if (window.lucide) window.lucide.createIcons();
+}
 
 function loadConfigFromStorage() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (saved) {
-      state.config = { ...state.config, ...saved };
-    }
-  } catch (e) {
-    console.warn('Could not parse saved settings:', e);
+    if (saved && typeof saved === 'object') state.config = { ...state.config, ...saved };
+  } catch (error) {
+    console.warn('Could not parse saved settings:', error);
+    showToast('Saved settings could not be read. You can enter them again in Settings.', 'error');
   }
 }
 
 function saveConfigToStorage() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state.config));
-  updateHeaderRepoLabel();
 }
 
 function loadLocalCache() {
   try {
     const cached = JSON.parse(localStorage.getItem(LOCAL_CACHE_KEY));
-    if (Array.isArray(cached)) state.records = cached;
-  } catch (_) {}
-}
-
-function saveLocalCache() {
-  localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(state.records));
-}
-
-function updateHeaderRepoLabel() {
-  const label = document.getElementById('headerRepoLabel');
-  if (label) {
-    label.textContent = `${state.config.owner}/${state.config.repo}`;
+    if (Array.isArray(cached)) state.records = cached.map(normalizeRecord);
+  } catch (error) {
+    console.warn('Could not parse saved customer records:', error);
+    showToast('Saved customer data could not be read. Use a recent backup to restore it.', 'error');
   }
 }
 
-// ============================================================================
-// 2. WEB CRYPTO API (OPTIONAL CLIENT-SIDE AES-256-GCM ENCRYPTION)
-// ============================================================================
+function saveLocalCache() {
+  try {
+    localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(state.records));
+  } catch (error) {
+    console.error('Could not save customer records locally:', error);
+    showToast('Could not save on this device. Storage may be full; export a backup and remove large photos.', 'error');
+    throw error;
+  }
+}
+
+function normalizeRecord(record) {
+  const total = Math.max(0, Number(record.total) || 0);
+  const paid = Math.min(total, Math.max(0, Number(record.paid) || 0));
+  const remaining = Math.max(0, Number((total - paid).toFixed(2)));
+  const status = remaining === 0 ? 'Paid' : paid > 0 ? 'Partial' : 'Unpaid';
+  return {
+    ...record,
+    id: String(record.id || generateId()),
+    name: String(record.name || 'Unnamed customer'),
+    village: String(record.village || ''),
+    mobile: String(record.mobile || ''),
+    note: String(record.note || ''),
+    photo: typeof record.photo === 'string' ? record.photo : '',
+    total,
+    paid,
+    remaining,
+    status,
+    createdAt: record.createdAt || record.updatedAt || new Date().toISOString(),
+    updatedAt: record.updatedAt || record.createdAt || new Date().toISOString(),
+    dueSince: record.dueSince || (remaining > 0 ? record.createdAt || record.updatedAt || new Date().toISOString() : null),
+    transactions: Array.isArray(record.transactions) ? record.transactions.filter(isValidTransaction) : []
+  };
+}
+
+function isValidTransaction(transaction) {
+  return transaction && (transaction.type === 'due' || transaction.type === 'payment') &&
+    Number.isFinite(Number(transaction.amount)) && Number(transaction.amount) > 0;
+}
+
+function applySavedTheme() {
+  let theme = 'light';
+  try {
+    theme = localStorage.getItem(THEME_KEY) || 'light';
+  } catch (error) {
+    console.warn('Could not read the saved theme:', error);
+  }
+  document.body.classList.toggle('dark', theme === 'dark');
+  updateThemeButton();
+}
+
+function toggleTheme() {
+  const isDark = !document.body.classList.contains('dark');
+  document.body.classList.toggle('dark', isDark);
+  try {
+    localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+  } catch (error) {
+    console.warn('Could not save the selected theme:', error);
+  }
+  updateThemeButton();
+  if (state.activeView === 'analytics') renderChart();
+}
+
+function updateThemeButton() {
+  const button = byId('themeToggle');
+  if (!button) return;
+  const dark = document.body.classList.contains('dark');
+  button.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  button.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  button.innerHTML = `<i data-lucide="${dark ? 'sun' : 'moon'}"></i>`;
+  refreshIcons();
+}
+
+function byId(id) {
+  return document.getElementById(id);
+}
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function formatCurrency(value) {
+  return Number(value || 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2
+  });
+}
+
+function formatDate(value, options) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('en-IN', options || { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function relativeDate(value) {
+  if (!value) return 'No activity yet';
+  const elapsed = Math.max(0, Date.now() - new Date(value).getTime());
+  const days = Math.floor(elapsed / 86400000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return `${days} days ago`;
+  return formatDate(value, { day: 'numeric', month: 'short' });
+}
+
+function daysPending(record) {
+  if (record.remaining <= 0 || !record.dueSince) return 0;
+  return Math.max(0, Math.floor((Date.now() - new Date(record.dueSince).getTime()) / 86400000));
+}
+
+function getStatus(total, paid) {
+  const remaining = Math.max(0, Number((Number(total) - Number(paid)).toFixed(2)));
+  return remaining === 0 ? 'Paid' : Number(paid) > 0 ? 'Partial' : 'Unpaid';
+}
+
+function generateId() {
+  return `ML-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+}
+
+function setSyncBadge(label, status) {
+  const badge = byId('syncStatusBadge');
+  byId('syncLabel').textContent = label;
+  badge.classList.remove('is-ok', 'is-busy', 'is-error');
+  if (status === 'ok') badge.classList.add('is-ok');
+  if (status === 'busy') badge.classList.add('is-busy');
+  if (status === 'error') badge.classList.add('is-error');
+}
+
+function setUnsaved(value) {
+  state.hasUnsaved = value;
+  byId('unsavedBanner').classList.toggle('hidden', !value);
+  refreshIcons();
+}
+
+function setRecordsAndSave() {
+  saveLocalCache();
+  setUnsaved(true);
+  renderAll();
+}
+
+function getGitHubApiUrl() {
+  const { owner, repo, path } = state.config;
+  const cleanPath = path.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
+  return `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}`;
+}
+
+async function fetchFromGitHub() {
+  if (!state.config.token) {
+    setSyncBadge('Local only', 'idle');
+    showToast('Add your GitHub details in Settings to sync across devices.', 'info');
+    navigateTo('settings');
+    return;
+  }
+
+  setSyncBadge('Connecting…', 'busy');
+  try {
+    const response = await fetch(`${getGitHubApiUrl()}?t=${Date.now()}`, {
+      headers: githubHeaders()
+    });
+
+    if (response.status === 404) {
+      state.fileSha = null;
+      if (state.records.length) {
+        setUnsaved(true);
+        renderAll();
+        setSyncBadge('File not found', 'error');
+        showToast('No data file exists at this path. Your on-device records are safe; sync to create it.', 'error');
+      } else {
+        setUnsaved(false);
+        renderAll();
+        setSyncBadge('Ready to sync', 'idle');
+        showToast('Private repository connected. Sync once to create your data file.');
+      }
+      return;
+    }
+
+    const data = await readGitHubResponse(response, 'Could not load data from GitHub');
+    if (typeof data.content !== 'string') throw new Error('The configured file has no readable content.');
+    const decoded = base64ToUtf8(data.content.replace(/\s/g, ''));
+    const plainText = await decryptPayload(decoded, state.config.passphrase);
+    const parsed = JSON.parse(plainText);
+    const records = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.records) ? parsed.records : null;
+    if (!records) throw new Error('The data file must contain a customer array or an object with a records array.');
+
+    state.fileSha = data.sha;
+    state.records = records.map(normalizeRecord);
+    saveLocalCache();
+    setUnsaved(false);
+    setSyncBadge(`Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`, 'ok');
+    renderAll();
+    showToast('Your customer list is up to date.');
+  } catch (error) {
+    console.error(error);
+    setSyncBadge('Sync issue', 'error');
+    showToast(`Could not load from GitHub: ${error.message}`, 'error');
+  }
+}
+
+async function saveToGitHub() {
+  if (!state.config.token) {
+    showToast('Connect a private GitHub repository in Settings before syncing.', 'error');
+    navigateTo('settings');
+    return;
+  }
+
+  const syncButton = byId('syncBtn');
+  syncButton.disabled = true;
+  setSyncBadge('Syncing…', 'busy');
+  try {
+    const plainPayload = JSON.stringify(state.records, null, 2);
+    const content = state.config.passphrase
+      ? await encryptPayload(plainPayload, state.config.passphrase)
+      : plainPayload;
+    const payload = {
+      message: `MedLedger Pro data sync ${new Date().toISOString()}`,
+      content: utf8ToBase64(content)
+    };
+    if (state.fileSha) payload.sha = state.fileSha;
+
+    const response = await fetch(getGitHubApiUrl(), {
+      method: 'PUT',
+      headers: { ...githubHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const result = await readGitHubResponse(response, 'Could not save data to GitHub');
+    state.fileSha = result.content && result.content.sha ? result.content.sha : state.fileSha;
+    saveLocalCache();
+    setUnsaved(false);
+    const syncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setSyncBadge(`Synced ${syncedAt}`, 'ok');
+    showToast('Your customer data has been synced to your private repository.', 'success');
+  } catch (error) {
+    console.error(error);
+    setSyncBadge('Sync failed', 'error');
+    showToast(`Could not sync: ${error.message}`, 'error');
+  } finally {
+    syncButton.disabled = false;
+  }
+}
+
+function githubHeaders() {
+  return {
+    Authorization: `Bearer ${state.config.token}`,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28'
+  };
+}
+
+async function readGitHubResponse(response, fallback) {
+  let body = {};
+  try {
+    body = await response.json();
+  } catch (error) {
+    if (response.ok) throw new Error('GitHub returned an unreadable response.');
+  }
+  if (!response.ok) {
+    const detail = body && body.message ? body.message : `${fallback} (HTTP ${response.status})`;
+    throw new Error(detail);
+  }
+  return body;
+}
+
+async function testGitHubConnection() {
+  const form = byId('settingsForm');
+  if (!form.reportValidity()) return;
+  const previous = state.config;
+  const candidate = configFromForm();
+  if (!candidate.token) {
+    showToast('Enter a GitHub token before testing the connection.', 'error');
+    return;
+  }
+  state.config = candidate;
+  setSyncBadge('Testing…', 'busy');
+  byId('testConnectionBtn').disabled = true;
+  try {
+    const response = await fetch(`${getGitHubApiUrl()}?t=${Date.now()}`, { headers: githubHeaders() });
+    if (response.status === 404) {
+      setSyncBadge('Connected', 'ok');
+      showToast('Connection works. The data file will be created on your first sync.', 'success');
+    } else {
+      await readGitHubResponse(response, 'Connection test failed');
+      setSyncBadge('Connected', 'ok');
+      showToast('GitHub connection is working.', 'success');
+    }
+  } catch (error) {
+    state.config = previous;
+    setSyncBadge('Connection failed', 'error');
+    showToast(`Connection test failed: ${error.message}`, 'error');
+  } finally {
+    byId('testConnectionBtn').disabled = false;
+  }
+}
 
 async function deriveKey(passphrase, salt) {
-  const enc = new TextEncoder();
-  const keyMaterial = await crypto.subtle.importKey(
-    'raw',
-    enc.encode(passphrase),
-    { name: 'PBKDF2' },
-    false,
-    ['deriveKey']
-  );
+  const keyMaterial = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), { name: 'PBKDF2' }, false, ['deriveKey']);
   return crypto.subtle.deriveKey(
     { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
     keyMaterial,
@@ -101,731 +374,850 @@ async function deriveKey(passphrase, salt) {
 }
 
 async function encryptPayload(plainText, passphrase) {
-  const enc = new TextEncoder();
+  if (!window.crypto || !crypto.subtle) throw new Error('This browser does not support secure encryption. Use HTTPS or leave encryption off.');
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveKey(passphrase, salt);
-
-  const cipherBuffer = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
-    key,
-    enc.encode(plainText)
-  );
-
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plainText));
   return JSON.stringify({
     encrypted: true,
     alg: 'AES-256-GCM',
     salt: bufferToBase64(salt),
     iv: bufferToBase64(iv),
-    ciphertext: bufferToBase64(new Uint8Array(cipherBuffer))
+    ciphertext: bufferToBase64(new Uint8Array(ciphertext))
   }, null, 2);
 }
 
 async function decryptPayload(rawText, passphrase) {
   const parsed = JSON.parse(rawText);
-  if (!parsed || !parsed.encrypted) {
-    return rawText; // Plain JSON
+  if (!parsed || !parsed.encrypted) return rawText;
+  if (!passphrase) throw new Error('This file is encrypted. Enter its passphrase in Settings.');
+  try {
+    const key = await deriveKey(passphrase, base64ToBuffer(parsed.salt));
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: base64ToBuffer(parsed.iv) },
+      key,
+      base64ToBuffer(parsed.ciphertext)
+    );
+    return new TextDecoder().decode(plain);
+  } catch (error) {
+    throw new Error('Could not decrypt the file. Check your passphrase.');
   }
-  if (!passphrase) {
-    throw new Error('File is encrypted. Enter your Master Passphrase in Settings.');
-  }
-  const salt = base64ToBuffer(parsed.salt);
-  const iv = base64ToBuffer(parsed.iv);
-  const ciphertext = base64ToBuffer(parsed.ciphertext);
-  const key = await deriveKey(passphrase, salt);
-
-  const plainBuffer = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv },
-    key,
-    ciphertext
-  );
-  return new TextDecoder().decode(plainBuffer);
 }
 
-// UTF-8 safe Base64 helpers
-function utf8ToBase64(str) {
-  const bytes = new TextEncoder().encode(str);
-  let bin = '';
-  bytes.forEach(b => (bin += String.fromCharCode(b)));
-  return btoa(bin);
+function utf8ToBase64(value) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+  return btoa(binary);
 }
 
-function base64ToUtf8(b64) {
-  const bin = atob(b64.replace(/\s/g, ''));
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+function base64ToUtf8(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
   return new TextDecoder().decode(bytes);
 }
 
-function bufferToBase64(buf) {
-  let bin = '';
-  buf.forEach(b => (bin += String.fromCharCode(b)));
-  return btoa(bin);
+function bufferToBase64(value) {
+  let binary = '';
+  value.forEach(byte => { binary += String.fromCharCode(byte); });
+  return btoa(binary);
 }
 
-function base64ToBuffer(b64) {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+function base64ToBuffer(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
   return bytes;
 }
 
-// ============================================================================
-// 3. GITHUB REST API (PRIVATE DATA REPO SYNC)
-// ============================================================================
-
-function getGitHubApiUrl() {
-  const { owner, repo, path } = state.config;
-  const cleanPath = path.replace(/^\/+/, '');
-  return `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}`;
+function addCustomer(details) {
+  const now = new Date().toISOString();
+  const amount = Math.max(0, Number(details.remaining) || 0);
+  const customer = normalizeRecord({
+    id: generateId(),
+    name: details.name.trim(),
+    village: details.village.trim(),
+    mobile: details.mobile.trim(),
+    note: details.note.trim(),
+    photo: details.photo || '',
+    total: amount,
+    paid: 0,
+    remaining: amount,
+    status: amount ? 'Unpaid' : 'Paid',
+    createdAt: now,
+    updatedAt: now,
+    dueSince: amount > 0 ? now : null,
+    transactions: amount > 0 ? [{ id: generateId(), type: 'due', amount, note: details.note.trim(), createdAt: now }] : []
+  });
+  state.records.unshift(customer);
+  setRecordsAndSave();
+  showToast(`${customer.name} added to your customer book.`, 'success');
 }
 
-async function fetchFromGitHub() {
-  const { token } = state.config;
-  if (!token) {
-    showToast('Please set your GitHub Personal Access Token in Settings.', 'error');
-    openSettingsModal();
-    return;
-  }
-
-  setSyncBadge('Loading...', 'bg-indigo-100 text-indigo-700');
-
-  try {
-    const res = await fetch(`${getGitHubApiUrl()}?t=${Date.now()}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28'
-      }
-    });
-
-    if (res.status === 404) {
-      state.fileSha = null;
-      state.records = [];
-      setUnsaved(false);
-      setSyncBadge('New file ready', 'bg-amber-100 text-amber-800');
-      renderAll();
-      showToast('data.json not found in private repo yet. Add a record and click Save & Sync to create it.');
-      return;
+function updateCustomer(id, details) {
+  const record = state.records.find(item => item.id === id);
+  if (!record) return;
+  const requestedDue = Math.max(0, Number(details.remaining) || 0);
+  const dueDifference = Number((requestedDue - record.remaining).toFixed(2));
+  record.name = details.name.trim();
+  record.village = details.village.trim();
+  record.mobile = details.mobile.trim();
+  record.note = details.note.trim();
+  if (details.photo) record.photo = details.photo;
+  if (dueDifference !== 0) {
+    if (dueDifference > 0) {
+      record.total = Number((record.total + dueDifference).toFixed(2));
+      record.transactions.unshift({ id: generateId(), type: 'due', amount: dueDifference, note: 'Balance adjustment', createdAt: new Date().toISOString() });
+      if (record.remaining === 0) record.dueSince = new Date().toISOString();
+    } else {
+      record.paid = Math.min(record.total, Number((record.paid + Math.abs(dueDifference)).toFixed(2)));
+      record.transactions.unshift({ id: generateId(), type: 'payment', amount: Math.abs(dueDifference), note: 'Balance adjustment', createdAt: new Date().toISOString() });
     }
-
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.message || `GitHub API Error (${res.status})`);
-    }
-
-    const data = await res.json();
-    state.fileSha = data.sha;
-
-    const decodedText = base64ToUtf8(data.content);
-    const plainJsonText = await decryptPayload(decodedText, state.config.passphrase);
-    const parsedRecords = JSON.parse(plainJsonText);
-
-    state.records = Array.isArray(parsedRecords) ? parsedRecords : (parsedRecords.records || []);
-    saveLocalCache();
-    setUnsaved(false);
-    setSyncBadge('Synced ✓', 'bg-emerald-100 text-emerald-800');
-    renderAll();
-    showToast('Loaded latest data from private repository.');
-  } catch (err) {
-    console.error(err);
-    setSyncBadge('Sync Error', 'bg-rose-100 text-rose-800');
-    showToast(`GitHub Load Failed: ${err.message}`, 'error');
   }
+  const calc = computeRecordFields(record.total, record.paid);
+  record.remaining = calc.remaining;
+  record.status = calc.status;
+  if (!record.remaining) record.dueSince = null;
+  record.updatedAt = new Date().toISOString();
+  setRecordsAndSave();
+  showToast('Customer details updated.', 'success');
 }
-
-async function saveToGitHub() {
-  const { token, passphrase } = state.config;
-  if (!token) {
-    showToast('Missing GitHub Token. Configure Settings first.', 'error');
-    openSettingsModal();
-    return;
-  }
-
-  const syncBtn = document.getElementById('syncBtn');
-  syncBtn.disabled = true;
-  syncBtn.classList.add('opacity-60');
-  setSyncBadge('Syncing...', 'bg-indigo-100 text-indigo-700');
-
-  try {
-    const plainPayload = JSON.stringify(state.records, null, 2);
-    const finalContent = passphrase
-      ? await encryptPayload(plainPayload, passphrase)
-      : plainPayload;
-
-    const body = {
-      message: `Update balance sheet (${new Date().toISOString()})`,
-      content: utf8ToBase64(finalContent)
-    };
-
-    if (state.fileSha) {
-      body.sha = state.fileSha;
-    }
-
-    const res = await fetch(getGitHubApiUrl(), {
-      method: 'PUT',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github+json',
-        'Content-Type': 'application/json',
-        'X-GitHub-Api-Version': '2022-11-28'
-      },
-      body: JSON.stringify(body)
-    });
-
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.message || `GitHub Commit Failed (${res.status})`);
-    }
-
-    const result = await res.json();
-    state.fileSha = result.content.sha;
-    saveLocalCache();
-    setUnsaved(false);
-    setSyncBadge(`Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`, 'bg-emerald-100 text-emerald-800');
-    showToast('Committed to private GitHub repository!');
-  } catch (err) {
-    console.error(err);
-    setSyncBadge('Sync Failed', 'bg-rose-100 text-rose-800');
-    showToast(`GitHub Sync Failed: ${err.message}`, 'error');
-  } finally {
-    syncBtn.disabled = false;
-    syncBtn.classList.remove('opacity-60');
-  }
-}
-
-// ============================================================================
-// 4. BALANCE SHEET CALCULATIONS & CRUD OPERATIONS
-// ============================================================================
 
 function computeRecordFields(total, paid) {
-  const t = Math.max(0, Number(total) || 0);
-  const p = Math.max(0, Number(paid) || 0);
-  const remaining = Math.max(0, Number((t - p).toFixed(2)));
+  const safeTotal = Math.max(0, Number(total) || 0);
+  const safePaid = Math.min(safeTotal, Math.max(0, Number(paid) || 0));
+  const remaining = Math.max(0, Number((safeTotal - safePaid).toFixed(2)));
+  return { total: safeTotal, paid: safePaid, remaining, status: getStatus(safeTotal, safePaid) };
+}
 
-  let status = 'Unpaid';
-  if (remaining === 0 && t > 0) {
-    status = 'Paid';
-  } else if (p > 0 && remaining > 0) {
-    status = 'Partial';
-  } else if (t === 0 && p === 0) {
-    status = 'Paid';
+function openEntryModal(id, type) {
+  const record = state.records.find(item => item.id === id);
+  if (!record) return;
+  byId('entryRecordId').value = record.id;
+  byId('entryType').value = type;
+  byId('entryCustomerName').textContent = `${record.name}${record.village ? ` · ${record.village}` : ''}`;
+  byId('entryModalTitle').textContent = type === 'due' ? 'Add due' : 'Receive payment';
+  byId('entryAmountLabel').textContent = type === 'due' ? 'Due amount' : `Payment amount · Balance ₹${formatCurrency(record.remaining)}`;
+  byId('entryAmount').max = type === 'payment' ? String(record.remaining) : '';
+  byId('entryAmount').value = '';
+  byId('entryNote').value = '';
+  byId('saveEntryBtn').innerHTML = `<i data-lucide="${type === 'due' ? 'plus' : 'badge-indian-rupee'}"></i> ${type === 'due' ? 'Add due' : 'Record payment'}`;
+  byId('entryModal').classList.remove('hidden');
+  refreshIcons();
+  byId('entryAmount').focus();
+}
+
+function closeEntryModal() {
+  byId('entryModal').classList.add('hidden');
+}
+
+function recordTransaction(id, type, rawAmount, note) {
+  const record = state.records.find(item => item.id === id);
+  if (!record) throw new Error('Customer not found.');
+  const amount = Number(rawAmount);
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero.');
+  if (type === 'payment' && amount > record.remaining) {
+    throw new Error(`Payment cannot be more than the current balance of ₹${formatCurrency(record.remaining)}.`);
   }
-
-  return { total: t, paid: p, remaining, status };
-}
-
-function generateId() {
-  return 'REC-' + Math.random().toString(36).substring(2, 7).toUpperCase();
-}
-
-function upsertRecord({ id, name, note, total, paid }) {
-  const calc = computeRecordFields(total, paid);
   const now = new Date().toISOString();
-
-  if (id) {
-    const idx = state.records.findIndex(r => r.id === id);
-    if (idx !== -1) {
-      state.records[idx] = {
-        ...state.records[idx],
-        name: name.trim(),
-        note: note.trim(),
-        total: calc.total,
-        paid: calc.paid,
-        remaining: calc.remaining,
-        status: calc.status,
-        updatedAt: now
-      };
-    }
+  if (type === 'due') {
+    if (record.remaining === 0) record.dueSince = now;
+    record.total = Number((record.total + amount).toFixed(2));
   } else {
-    state.records.unshift({
-      id: generateId(),
-      name: name.trim(),
-      note: note.trim(),
-      total: calc.total,
-      paid: calc.paid,
-      remaining: calc.remaining,
-      status: calc.status,
-      updatedAt: now
-    });
+    record.paid = Number((record.paid + amount).toFixed(2));
   }
-
-  saveLocalCache();
-  setUnsaved(true);
-  renderAll();
+  record.transactions.unshift({ id: generateId(), type, amount, note: String(note || '').trim(), createdAt: now });
+  const calc = computeRecordFields(record.total, record.paid);
+  record.remaining = calc.remaining;
+  record.status = calc.status;
+  if (record.remaining === 0) record.dueSince = null;
+  record.updatedAt = now;
+  setRecordsAndSave();
+  if (type === 'payment' && record.status === 'Paid') celebratePayment();
+  showToast(type === 'due'
+    ? `₹${formatCurrency(amount)} added to ${record.name}’s due.`
+    : `₹${formatCurrency(amount)} payment recorded for ${record.name}.`, 'success');
+  if (!byId('profileModal').classList.contains('hidden')) renderProfile(record.id);
 }
 
-// Opens the custom Warning Popup Modal
-window.deleteRecord = function(id) {
-  const rec = state.records.find(r => r.id === id);
-  if (!rec) return;
+function openAddCustomer() {
+  byId('recordModalTitle').textContent = 'Add customer';
+  byId('editRecordId').value = '';
+  byId('fieldName').value = '';
+  byId('fieldVillage').value = '';
+  byId('fieldMobile').value = '';
+  byId('fieldNote').value = '';
+  byId('fieldTotal').value = '';
+  byId('fieldPaid').value = '0';
+  byId('fieldPhoto').value = '';
+  updateRecordPreview();
+  byId('recordModal').classList.remove('hidden');
+  byId('fieldName').focus();
+}
 
+function openEditCustomer(id) {
+  const record = state.records.find(item => item.id === id);
+  if (!record) return;
+  byId('recordModalTitle').textContent = 'Edit customer';
+  byId('editRecordId').value = record.id;
+  byId('fieldName').value = record.name;
+  byId('fieldVillage').value = record.village;
+  byId('fieldMobile').value = record.mobile;
+  byId('fieldNote').value = record.note;
+  byId('fieldTotal').value = record.remaining;
+  byId('fieldPaid').value = record.paid;
+  byId('fieldPhoto').value = '';
+  updateRecordPreview();
+  byId('recordModal').classList.remove('hidden');
+}
+
+function closeRecordModal() {
+  byId('recordModal').classList.add('hidden');
+}
+
+function updateRecordPreview() {
+  const amount = Number(byId('fieldTotal').value) || 0;
+  const paid = Number(byId('fieldPaid').value) || 0;
+  const remaining = Math.max(0, Number((amount).toFixed(2)));
+  byId('previewRemaining').textContent = formatCurrency(remaining);
+  const badge = byId('previewStatus');
+  const status = remaining > 0 ? (paid > 0 ? 'Partial' : 'Unpaid') : 'Paid';
+  badge.textContent = status;
+  badge.className = `status-badge ${status.toLowerCase()}`;
+}
+
+function readPhoto(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve('');
+    if (!file.type.startsWith('image/')) return reject(new Error('Choose an image file for the customer photo.'));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the selected photo.'));
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => reject(new Error('Could not open the selected photo.'));
+      image.onload = () => {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 320 / Math.max(image.width, image.height));
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      image.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function avatarMarkup(record, small) {
+  const content = record.photo
+    ? `<img src="${escapeHtml(record.photo)}" alt="">`
+    : escapeHtml((record.name || '?').trim().charAt(0).toUpperCase());
+  return `<span class="avatar${small ? ' avatar-sm' : ''}">${content}</span>`;
+}
+
+function statusMarkup(status) {
+  return `<span class="status-badge ${status.toLowerCase()}">${escapeHtml(status)}</span>`;
+}
+
+function reminderMarkup(record) {
+  const days = daysPending(record);
+  if (days < 30) return '';
+  const level = days >= 90 ? 'pending-90' : days >= 60 ? 'pending-60' : '';
+  return `<span class="pending-badge ${level}">${days}+ days</span>`;
+}
+
+function customerCardMarkup(record) {
+  const days = daysPending(record);
+  const village = record.village || 'Village not added';
+  const mobile = record.mobile ? `<span><i data-lucide="phone"></i>${escapeHtml(record.mobile)}</span>` : '';
+  const payment = latestPayment(record);
+  return `<article class="customer-card">
+    <div class="customer-card-head">${avatarMarkup(record, false)}<div class="customer-main"><h3>${escapeHtml(record.name)}</h3><p>${escapeHtml(village)}</p></div>${statusMarkup(record.status)}</div>
+    <div class="customer-balance"><div><small>Outstanding due</small><strong>₹${formatCurrency(record.remaining)}</strong><span>${payment ? `Last payment ${escapeHtml(formatDate(payment.createdAt, { day: 'numeric', month: 'short' }))}` : 'No payment yet'}</span></div>${reminderMarkup(record)}</div>
+    <div class="customer-meta"><span><i data-lucide="calendar-days"></i>${days ? `${days} day${days === 1 ? '' : 's'} pending` : (record.remaining ? 'Due today' : 'No pending due')}</span>${mobile}</div>
+    <div class="customer-actions">
+      <button class="action-due" type="button" data-action="due" data-id="${escapeHtml(record.id)}"><i data-lucide="plus"></i> Add due</button>
+      <button class="action-payment" type="button" data-action="payment" data-id="${escapeHtml(record.id)}" ${record.remaining <= 0 ? 'disabled' : ''}><i data-lucide="badge-indian-rupee"></i> Receive</button>
+      <button class="action-profile" type="button" data-action="profile" data-id="${escapeHtml(record.id)}"><i data-lucide="user-round"></i> View profile</button>
+    </div>
+  </article>`;
+}
+
+function matchesSearch(record, query) {
+  if (!query) return true;
+  return [record.name, record.village, record.mobile, record.note]
+    .some(value => String(value || '').toLocaleLowerCase().includes(query));
+}
+
+function filteredRecords() {
+  const query = byId('searchInput').value.trim().toLocaleLowerCase();
+  return state.records.filter(record =>
+    (state.currentFilter === 'ALL' || record.status === state.currentFilter) &&
+    matchesSearch(record, query)
+  ).sort((a, b) => {
+    if (a.remaining > 0 && b.remaining === 0) return -1;
+    if (b.remaining > 0 && a.remaining === 0) return 1;
+    return b.remaining - a.remaining || a.name.localeCompare(b.name);
+  });
+}
+
+function renderCustomers() {
+  const records = filteredRecords();
+  byId('customerGrid').innerHTML = records.map(customerCardMarkup).join('');
+  byId('customerGrid').classList.toggle('hidden', records.length === 0);
+  byId('emptyState').classList.toggle('hidden', records.length !== 0);
+  byId('resultsLabel').textContent = `${records.length} ${records.length === 1 ? 'customer' : 'customers'}`;
+  byId('filterAllCount').textContent = state.records.length;
+  byId('filterUnpaidCount').textContent = state.records.filter(record => record.status === 'Unpaid').length;
+  byId('filterPartialCount').textContent = state.records.filter(record => record.status === 'Partial').length;
+  byId('filterPaidCount').textContent = state.records.filter(record => record.status === 'Paid').length;
+  document.querySelectorAll('.filter-chip').forEach(button => {
+    button.classList.toggle('active', button.dataset.filter === state.currentFilter);
+  });
+  refreshIcons();
+}
+
+function getAllTransactions() {
+  return state.records.flatMap(record =>
+    (record.transactions || []).map(transaction => ({ ...transaction, customerId: record.id, customerName: record.name }))
+  ).filter(isValidTransaction).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+function latestPayment(record) {
+  return (record.transactions || [])
+    .filter(transaction => isValidTransaction(transaction) && transaction.type === 'payment')
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0] || null;
+}
+
+function renderDashboard() {
+  const totalDue = state.records.reduce((sum, record) => sum + record.remaining, 0);
+  const owing = state.records.filter(record => record.remaining > 0);
+  const now = new Date();
+  const dueTodayIds = new Set(getAllTransactions()
+    .filter(transaction => transaction.type === 'due' && isSameDay(transaction.createdAt, now))
+    .map(transaction => transaction.customerId)
+    .filter(id => state.records.some(record => record.id === id && record.remaining > 0)));
+  const collectedMonth = getAllTransactions()
+    .filter(transaction => transaction.type === 'payment' && isSameMonth(transaction.createdAt, now))
+    .reduce((sum, transaction) => sum + Number(transaction.amount), 0);
+
+  byId('cardTotalRemaining').textContent = formatCurrency(totalDue);
+  byId('cardCustomerCount').textContent = state.records.length;
+  byId('cardDueToday').textContent = dueTodayIds.size;
+  byId('cardCollectedMonth').textContent = formatCurrency(collectedMonth);
+  byId('cardUnpaidCount').textContent = `${owing.length} ${owing.length === 1 ? 'customer' : 'customers'} with a balance`;
+
+  const preview = owing.slice().sort((a, b) => b.remaining - a.remaining).slice(0, 4);
+  byId('dashboardCustomers').innerHTML = preview.length
+    ? preview.map(record => `<div class="mini-customer" data-action="profile" data-id="${escapeHtml(record.id)}">${avatarMarkup(record, true)}<div class="mini-info"><strong>${escapeHtml(record.name)}</strong><small>${escapeHtml(record.village || 'Village not added')} · ${escapeHtml(relativeDate(record.updatedAt))}</small></div><span class="mini-balance">₹${formatCurrency(record.remaining)}</span></div>`).join('')
+    : `<div class="empty-state"><span class="empty-icon"><i data-lucide="sparkles"></i></span><h3>All caught up</h3><p>Customers with a balance will appear here.</p></div>`;
+
+  const activity = getAllTransactions().slice(0, 5);
+  byId('activityFeed').innerHTML = activity.length
+    ? activity.map(transaction => `<div class="activity-item"><span class="activity-icon ${transaction.type}"><i data-lucide="${transaction.type === 'payment' ? 'arrow-down-left' : 'plus'}"></i></span><div class="activity-copy"><strong>${escapeHtml(transaction.customerName)}</strong><span>${transaction.type === 'payment' ? 'Payment received' : 'Due added'}${transaction.note ? ` · ${escapeHtml(transaction.note)}` : ''} · ${escapeHtml(relativeDate(transaction.createdAt))}</span></div><span class="activity-amount">${transaction.type === 'payment' ? '−' : '+'}₹${formatCurrency(transaction.amount)}</span></div>`).join('')
+    : `<div class="empty-state"><span class="empty-icon"><i data-lucide="history"></i></span><h3>No activity yet</h3><p>Customer dues and payments will show up here.</p></div>`;
+  refreshIcons();
+}
+
+function isSameDay(value, date) {
+  const candidate = new Date(value);
+  return candidate.getFullYear() === date.getFullYear() && candidate.getMonth() === date.getMonth() && candidate.getDate() === date.getDate();
+}
+
+function isSameMonth(value, date) {
+  const candidate = new Date(value);
+  return candidate.getFullYear() === date.getFullYear() && candidate.getMonth() === date.getMonth();
+}
+
+function renderAnalytics() {
+  renderChart();
+  const top = state.records.filter(record => record.remaining > 0).sort((a, b) => b.remaining - a.remaining).slice(0, 5);
+  byId('topDueList').innerHTML = top.length
+    ? top.map((record, index) => `<div class="rank-item" data-action="profile" data-id="${escapeHtml(record.id)}"><span class="rank-number">${index + 1}</span><div class="rank-details"><strong>${escapeHtml(record.name)}</strong><small>${escapeHtml(record.village || 'Village not added')} · ${daysPending(record)} days</small></div><span class="rank-value">₹${formatCurrency(record.remaining)}</span></div>`).join('')
+    : '<p class="settings-intro">No outstanding balances to rank.</p>';
+
+  const villages = new Map();
+  state.records.forEach(record => {
+    const name = record.village.trim() || 'Not specified';
+    const entry = villages.get(name) || { name, customers: 0, due: 0 };
+    entry.customers += 1;
+    entry.due += record.remaining;
+    villages.set(name, entry);
+  });
+  const rankedVillages = Array.from(villages.values()).sort((a, b) => b.customers - a.customers || b.due - a.due).slice(0, 5);
+  const maxCustomers = Math.max(1, ...rankedVillages.map(village => village.customers));
+  byId('villageList').innerHTML = rankedVillages.length
+    ? rankedVillages.map((village, index) => `<div class="rank-item"><span class="rank-number">${index + 1}</span><div class="rank-details"><strong>${escapeHtml(village.name)}</strong><small>${village.customers} ${village.customers === 1 ? 'customer' : 'customers'} · ₹${formatCurrency(village.due)} due</small><div class="rank-bar"><i style="width:${Math.round(village.customers / maxCustomers * 100)}%"></i></div></div></div>`).join('')
+    : '<p class="settings-intro">Add village names to see your most active areas.</p>';
+  refreshIcons();
+}
+
+function renderChart() {
+  if (typeof Chart === 'undefined') return;
+  const canvas = byId('monthlyChart');
+  if (!canvas) return;
+  if (state.chart) state.chart.destroy();
+  const months = [];
+  const now = new Date();
+  for (let index = 5; index >= 0; index -= 1) {
+    months.push(new Date(now.getFullYear(), now.getMonth() - index, 1));
+  }
+  const totals = months.map(month => getAllTransactions()
+    .filter(transaction => transaction.type === 'payment' &&
+      new Date(transaction.createdAt).getFullYear() === month.getFullYear() &&
+      new Date(transaction.createdAt).getMonth() === month.getMonth())
+    .reduce((sum, transaction) => sum + Number(transaction.amount), 0));
+  const context = canvas.getContext('2d');
+  const gradient = context.createLinearGradient(0, 0, 0, 280);
+  gradient.addColorStop(0, document.body.classList.contains('dark') ? 'rgba(6,182,212,.35)' : 'rgba(37,99,235,.24)');
+  gradient.addColorStop(1, 'rgba(37,99,235,0)');
+  state.chart = new Chart(context, {
+    type: 'line',
+    data: {
+      labels: months.map(month => month.toLocaleDateString('en-IN', { month: 'short' })),
+      datasets: [{
+        label: 'Payments received',
+        data: totals,
+        fill: true,
+        backgroundColor: gradient,
+        borderColor: document.body.classList.contains('dark') ? '#29c4d7' : '#3478f6',
+        borderWidth: 3,
+        pointRadius: 4,
+        pointHoverRadius: 6,
+        pointBackgroundColor: document.body.classList.contains('dark') ? '#29c4d7' : '#3478f6',
+        tension: .38
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: item => ` ₹${formatCurrency(item.raw)}` } } },
+      scales: {
+        x: { grid: { display: false }, border: { display: false }, ticks: { color: chartTextColor(), font: { family: 'DM Sans', size: 10 } } },
+        y: { beginAtZero: true, border: { display: false }, grid: { color: document.body.classList.contains('dark') ? 'rgba(148,163,184,.1)' : 'rgba(148,163,184,.15)' }, ticks: { color: chartTextColor(), font: { family: 'DM Sans', size: 9 }, callback: value => `₹${value}` } }
+      }
+    }
+  });
+}
+
+function chartTextColor() {
+  return document.body.classList.contains('dark') ? '#9aa9be' : '#8794a9';
+}
+
+function renderAll() {
+  renderDashboard();
+  renderCustomers();
+  if (state.activeView === 'analytics') renderAnalytics();
+  setUnsaved(state.hasUnsaved);
+}
+
+function navigateTo(view) {
+  if (!document.querySelector(`[data-view="${view}"]`)) return;
+  state.activeView = view;
+  document.querySelectorAll('.view').forEach(section => section.classList.toggle('active', section.dataset.view === view));
+  document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.navigate === view));
+  if (view === 'analytics') renderAnalytics();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  refreshIcons();
+}
+
+function renderProfile(id) {
+  const record = state.records.find(item => item.id === id);
+  if (!record) return;
+  const timeline = (record.transactions || []).slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const activityMarkup = timeline.length
+    ? timeline.map(transaction => `<div class="timeline-item"><span class="timeline-dot ${transaction.type}"><i data-lucide="${transaction.type === 'payment' ? 'arrow-down-left' : 'plus'}"></i></span><div class="timeline-copy"><strong>${transaction.type === 'payment' ? 'Payment received' : 'Due added'}${transaction.note ? ` · ${escapeHtml(transaction.note)}` : ''}</strong><small>${escapeHtml(formatDate(transaction.createdAt, { day: 'numeric', month: 'short', year: 'numeric' }))} · ${escapeHtml(relativeDate(transaction.createdAt))}</small></div><span class="timeline-amount ${transaction.type}">${transaction.type === 'payment' ? '−' : '+'}₹${formatCurrency(transaction.amount)}</span></div>`).join('')
+    : '<p class="settings-intro">No transactions recorded yet.</p>';
+  byId('profileContent').innerHTML = `
+    <div class="profile-hero"><div class="profile-identity">${avatarMarkup(record, false)}<div><h2 id="profileName">${escapeHtml(record.name)}</h2><p>${escapeHtml(record.village || 'Village not added')}${record.mobile ? ` · ${escapeHtml(record.mobile)}` : ''}</p></div></div>
+      <div class="profile-stats"><div class="profile-stat"><small>Outstanding due</small><strong>₹${formatCurrency(record.remaining)}</strong></div><div class="profile-stat"><small>Account status</small><strong>${statusMarkup(record.status)}</strong></div><div class="profile-stat"><small>Days pending</small><strong>${record.remaining ? `${daysPending(record)} days` : 'All settled'}</strong></div><div class="profile-stat"><small>Total paid</small><strong>₹${formatCurrency(record.paid)}</strong></div></div>
+    </div>
+    <div class="profile-body"><div class="profile-actions"><button class="button button-soft" type="button" data-action="edit" data-id="${escapeHtml(record.id)}"><i data-lucide="square-pen"></i> Edit</button><button class="button button-danger" type="button" data-action="delete" data-id="${escapeHtml(record.id)}"><i data-lucide="trash-2"></i> Delete</button></div>
+      <div class="timeline-heading">Amount history <span>${timeline.length} ${timeline.length === 1 ? 'entry' : 'entries'}</span></div><div class="profile-chart-slot"></div>
+      <div class="timeline-heading">Transaction history <span>${timeline.length} ${timeline.length === 1 ? 'entry' : 'entries'}</span></div><div class="timeline">${activityMarkup}</div>
+    </div>`;
+  byId('profileContent').querySelector('.profile-chart-slot')
+    .appendChild(byId('profileChartTemplate').content.cloneNode(true));
+  byId('profileModal').classList.remove('hidden');
+  refreshIcons();
+  renderProfileChart(record);
+}
+
+function renderProfileChart(record) {
+  if (state.profileChart) state.profileChart.destroy();
+  state.profileChart = null;
+  if (typeof Chart === 'undefined') return;
+  const transactions = (record.transactions || []).filter(isValidTransaction)
+    .slice().sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)).slice(-10);
+  const chart = byId('profileAmountChart');
+  if (!chart) return;
+  state.profileChart = new Chart(chart.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: transactions.map(transaction => formatDate(transaction.createdAt, { day: 'numeric', month: 'short' })),
+      datasets: [{
+        data: transactions.map(transaction => transaction.type === 'payment' ? -Number(transaction.amount) : Number(transaction.amount)),
+        backgroundColor: transactions.map(transaction => transaction.type === 'payment' ? 'rgba(16,185,129,.72)' : 'rgba(239,68,68,.72)'),
+        borderRadius: 5,
+        maxBarThickness: 26
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: item => `${transactions[item.dataIndex].type === 'payment' ? 'Payment' : 'Due'} · ₹${formatCurrency(Math.abs(item.raw))}` } }
+      },
+      scales: {
+        x: { grid: { display: false }, border: { display: false }, ticks: { color: chartTextColor(), font: { family: 'DM Sans', size: 9 } } },
+        y: { border: { display: false }, grid: { color: document.body.classList.contains('dark') ? 'rgba(148,163,184,.1)' : 'rgba(148,163,184,.15)' }, ticks: { color: chartTextColor(), font: { family: 'DM Sans', size: 9 }, callback: value => `₹${formatCurrency(Math.abs(value))}` } }
+      }
+    }
+  });
+}
+
+function closeProfile() {
+  byId('profileModal').classList.add('hidden');
+  if (state.profileChart) state.profileChart.destroy();
+  state.profileChart = null;
+}
+
+function requestDelete(id) {
+  const record = state.records.find(item => item.id === id);
+  if (!record) return;
   state.pendingDeleteId = id;
-  document.getElementById('deleteTargetName').textContent =
-    `${rec.name} (${rec.id}) — Total: ${formatCurrency(rec.total)} | Remaining: ${formatCurrency(rec.remaining)}`;
-  document.getElementById('deleteConfirmModal').classList.remove('hidden');
-};
+  byId('deleteTargetName').textContent = `${record.name} · ₹${formatCurrency(record.remaining)} outstanding`;
+  byId('deleteConfirmModal').classList.remove('hidden');
+  refreshIcons();
+}
 
 function closeDeleteModal() {
   state.pendingDeleteId = null;
-  document.getElementById('deleteConfirmModal').classList.add('hidden');
+  byId('deleteConfirmModal').classList.add('hidden');
 }
 
-// Permanently deletes the record and immediately commits to GitHub
-async function executePermanentDelete() {
+async function executeDelete() {
+  if (!state.pendingDeleteId) return;
   const id = state.pendingDeleteId;
-  if (!id) return;
-
-  const confirmBtn = document.getElementById('confirmDeleteBtn');
-  confirmBtn.disabled = true;
-  confirmBtn.textContent = 'Deleting...';
-
-  state.records = state.records.filter(r => r.id !== id);
-  saveLocalCache();
-  renderAll();
+  const record = state.records.find(item => item.id === id);
+  state.records = state.records.filter(item => item.id !== id);
   closeDeleteModal();
-
-  if (state.config.token) {
-    await saveToGitHub();
-    showToast('Record permanently deleted and synced to GitHub.');
-  } else {
-    setUnsaved(true);
-    showToast('Record permanently deleted locally.');
-  }
-
-  confirmBtn.disabled = false;
-  confirmBtn.textContent = 'Yes, Delete Permanently';
-}
-
-window.quickMarkPaid = function(id) {
-  const rec = state.records.find(r => r.id === id);
-  if (!rec) return;
-  upsertRecord({
-    id: rec.id,
-    name: rec.name,
-    note: rec.note,
-    total: rec.total,
-    paid: rec.total
-  });
-  showToast(`Marked "${rec.name}" as fully Paid.`);
-};
-
-// ============================================================================
-// 5. GOOGLE DRIVE BACKUP (GOOGLE IDENTITY SERVICES + MULTIPART UPLOAD)
-// ============================================================================
-
-function backupToGoogleDrive() {
-  const clientId = state.config.googleClientId?.trim();
-  if (!clientId) {
-    showToast('Enter your Google Cloud OAuth Client ID in Settings first.', 'error');
-    openSettingsModal();
-    return;
-  }
-
-  if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
-    showToast('Google Identity script still loading. Try again in a moment.', 'error');
-    return;
-  }
-
-  const tokenClient = google.accounts.oauth2.initTokenClient({
-    client_id: clientId,
-    scope: 'https://www.googleapis.com/auth/drive.file',
-    callback: async (tokenResponse) => {
-      if (tokenResponse.error || !tokenResponse.access_token) {
-        showToast('Google authorization failed or was cancelled.', 'error');
-        return;
-      }
-      await uploadBackupFileToDrive(tokenResponse.access_token);
-    }
-  });
-
-  tokenClient.requestAccessToken({ prompt: 'consent' });
-}
-
-async function uploadBackupFileToDrive(accessToken) {
-  const dateStr = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
-  const fileName = `balance-backup-${dateStr}.json`;
-
-  const backupPayload = JSON.stringify({
-    exportedAt: new Date().toISOString(),
-    sourceRepo: `${state.config.owner}/${state.config.repo}`,
-    summary: calculateSummary(),
-    records: state.records
-  }, null, 2);
-
-  const metadata = {
-    name: fileName,
-    mimeType: 'application/json'
-  };
-
-  const boundary = '-------314159265358979323846';
-  const delimiter = `\r\n--${boundary}\r\n`;
-  const closeDelim = `\r\n--${boundary}--`;
-
-  const multipartBody =
-    delimiter +
-    'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
-    JSON.stringify(metadata) +
-    delimiter +
-    'Content-Type: application/json\r\n\r\n' +
-    backupPayload +
-    closeDelim;
-
+  closeProfile();
   try {
-    showToast('Uploading backup to Google Drive...');
-    const res = await fetch(
-      'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'Content-Type': `multipart/related; boundary="${boundary}"`
-        },
-        body: multipartBody
-      }
-    );
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error?.message || `Drive upload failed (${res.status})`);
-    }
-
-    showToast(`Saved "${fileName}" to your Google Drive!`);
-  } catch (err) {
-    console.error(err);
-    showToast(`Google Drive Backup Error: ${err.message}`, 'error');
+    setRecordsAndSave();
+    showToast(`${record ? record.name : 'Customer'} removed from this device. Sync to update your private repository.`);
+  } catch (error) {
+    state.records.push(record);
+    renderAll();
   }
 }
 
-// ============================================================================
-// 6. LOCAL EXPORT FALLBACKS (JSON & CSV)
-// ============================================================================
-
-function downloadLocalJson() {
-  const dateStr = new Date().toISOString().split('T')[0];
-  const blob = new Blob([JSON.stringify(state.records, null, 2)], { type: 'application/json' });
-  triggerDownload(blob, `balance-backup-${dateStr}.json`);
+function celebratePayment() {
+  const colors = ['#10b981', '#2563eb', '#06b6d4', '#f59e0b', '#f472b6'];
+  const celebration = document.createElement('div');
+  celebration.className = 'confetti-layer';
+  celebration.setAttribute('aria-hidden', 'true');
+  for (let index = 0; index < 26; index += 1) {
+    const piece = document.createElement('i');
+    piece.style.left = `${Math.random() * 100}%`;
+    piece.style.background = colors[index % colors.length];
+    piece.style.animationDelay = `${Math.random() * .28}s`;
+    piece.style.transform = `rotate(${Math.random() * 180}deg)`;
+    celebration.appendChild(piece);
+  }
+  document.body.appendChild(celebration);
+  window.setTimeout(() => celebration.remove(), 1500);
 }
 
-function downloadLocalCsv() {
-  const dateStr = new Date().toISOString().split('T')[0];
-  const headers = ['ID', 'Name', 'Description/Note', 'Total Amount', 'Paid Amount', 'Remaining Balance', 'Status', 'Last Updated'];
-  const rows = state.records.map(r => [
-    r.id,
-    `"${(r.name || '').replace(/"/g, '""')}"`,
-    `"${(r.note || '').replace(/"/g, '""')}"`,
-    r.total.toFixed(2),
-    r.paid.toFixed(2),
-    r.remaining.toFixed(2),
-    r.status,
-    r.updatedAt
-  ].join(','));
+function showToast(message, type) {
+  const toast = byId('toast');
+  toast.textContent = message;
+  toast.className = `toast${type === 'error' ? ' error' : type === 'success' ? ' success' : ''}`;
+  window.clearTimeout(showToast.timer);
+  showToast.timer = window.setTimeout(() => toast.classList.add('hidden'), 4200);
+}
 
-  const csv = [headers.join(','), ...rows].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  triggerDownload(blob, `balance-backup-${dateStr}.csv`);
+function configFromForm() {
+  return {
+    owner: byId('cfgOwner').value.trim(),
+    repo: byId('cfgRepo').value.trim(),
+    path: byId('cfgPath').value.trim() || 'data.json',
+    token: byId('cfgToken').value.trim(),
+    passphrase: byId('cfgPassphrase').value,
+    googleClientId: byId('cfgGoogleClientId').value.trim()
+  };
+}
+
+function populateSettingsForm() {
+  byId('cfgOwner').value = state.config.owner || '';
+  byId('cfgRepo').value = state.config.repo || '';
+  byId('cfgPath').value = state.config.path || 'data.json';
+  byId('cfgToken').value = state.config.token || '';
+  byId('cfgPassphrase').value = state.config.passphrase || '';
+  byId('cfgGoogleClientId').value = state.config.googleClientId || '';
+}
+
+function openExportMenu() {
+  byId('exportDropdown').classList.toggle('hidden');
+}
+
+function downloadJson() {
+  const date = new Date().toISOString().slice(0, 10);
+  const backup = {
+    exportedAt: new Date().toISOString(),
+    source: 'MedLedger Pro',
+    records: state.records
+  };
+  triggerDownload(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), `medledger-backup-${date}.json`);
+  showToast('JSON backup downloaded.', 'success');
+}
+
+function downloadCsv() {
+  const date = new Date().toISOString().slice(0, 10);
+  const headers = ['Name', 'Village', 'Mobile', 'Note', 'Total Due Added', 'Total Paid', 'Outstanding', 'Status', 'Days Pending', 'Last Updated'];
+  const rows = state.records.map(record => [
+    record.name, record.village, record.mobile, record.note,
+    record.total, record.paid, record.remaining, record.status,
+    daysPending(record), record.updatedAt
+  ].map(csvCell).join(','));
+  const csv = `\uFEFF${[headers.join(','), ...rows].join('\r\n')}`;
+  triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `medledger-customers-${date}.csv`);
+  showToast('Customer list downloaded as CSV.', 'success');
+}
+
+function csvCell(value) {
+  let safe = String(value == null ? '' : value);
+  if (/^[\s]*[=+\-@]/.test(safe)) safe = `'${safe}`;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 function triggerDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// ============================================================================
-// 7. UI RENDERING & EVENT HANDLERS
-// ============================================================================
-
-function calculateSummary() {
-  let totalAmount = 0;
-  let totalPaid = 0;
-  let totalRemaining = 0;
-  let pendingCount = 0;
-
-  state.records.forEach(r => {
-    totalAmount += Number(r.total) || 0;
-    totalPaid += Number(r.paid) || 0;
-    totalRemaining += Number(r.remaining) || 0;
-    if ((Number(r.remaining) || 0) > 0) pendingCount++;
-  });
-
-  return { totalAmount, totalPaid, totalRemaining, pendingCount };
-}
-
-function formatCurrency(num) {
-  return Number(num || 0).toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-}
-
-function renderAll() {
-  // 1. Summary Cards
-  const { totalAmount, totalPaid, totalRemaining, pendingCount } = calculateSummary();
-  document.getElementById('cardTotalAmount').textContent = formatCurrency(totalAmount);
-  document.getElementById('cardRecordCount').textContent = `${state.records.length} total record(s)`;
-
-  document.getElementById('cardTotalPaid').textContent = formatCurrency(totalPaid);
-  const pct = totalAmount > 0 ? Math.round((totalPaid / totalAmount) * 100) : 0;
-  document.getElementById('cardPaidPercent').textContent = `${pct}% collected`;
-
-  document.getElementById('cardTotalRemaining').textContent = formatCurrency(totalRemaining);
-  document.getElementById('cardUnpaidCount').textContent = `${pendingCount} pending account(s)`;
-
-  // 2. Filtered Table Rows
-  const query = document.getElementById('searchInput').value.trim().toLowerCase();
-  const statusFilter = document.getElementById('statusFilter').value;
-
-  const filtered = state.records.filter(r => {
-    const matchesStatus = statusFilter === 'ALL' || r.status === statusFilter;
-    const matchesQuery =
-      !query ||
-      r.name.toLowerCase().includes(query) ||
-      (r.note && r.note.toLowerCase().includes(query)) ||
-      r.id.toLowerCase().includes(query);
-    return matchesStatus && matchesQuery;
-  });
-
-  const tbody = document.getElementById('recordsTableBody');
-  if (filtered.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="9" class="py-10 text-center text-slate-400">
-          No matching records found.
-        </td>
-      </tr>`;
+function backupToGoogleDrive() {
+  const clientId = state.config.googleClientId.trim();
+  if (!clientId) {
+    showToast('Add your Google Drive client ID in Settings first.', 'error');
+    navigateTo('settings');
     return;
   }
-
-  tbody.innerHTML = filtered.map(r => {
-    const badgeClass =
-      r.status === 'Paid'
-        ? 'bg-emerald-100 text-emerald-800'
-        : r.status === 'Partial'
-        ? 'bg-amber-100 text-amber-800'
-        : 'bg-rose-100 text-rose-800';
-
-    const formattedDate = r.updatedAt
-      ? new Date(r.updatedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-      : '-';
-
-    return `
-      <tr class="hover:bg-slate-50 transition">
-        <td class="py-3.5 px-4 font-mono text-xs text-slate-500">${escapeHtml(r.id)}</td>
-        <td class="py-3.5 px-4 font-semibold text-slate-900">${escapeHtml(r.name)}</td>
-        <td class="py-3.5 px-4 text-slate-600 max-w-xs truncate">${escapeHtml(r.note || '—')}</td>
-        <td class="py-3.5 px-4 text-right font-medium">${formatCurrency(r.total)}</td>
-        <td class="py-3.5 px-4 text-right text-emerald-700 font-medium">${formatCurrency(r.paid)}</td>
-        <td class="py-3.5 px-4 text-right font-bold ${r.remaining > 0 ? 'text-rose-600' : 'text-slate-500'}">
-          ${formatCurrency(r.remaining)}
-        </td>
-        <td class="py-3.5 px-4 text-center">
-          <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${badgeClass}">
-            ${r.status}
-          </span>
-        </td>
-        <td class="py-3.5 px-4 text-xs text-slate-500">${formattedDate}</td>
-        <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
-          ${r.remaining > 0 ? `
-            <button onclick="quickMarkPaid('${r.id}')" title="Mark Full Paid"
-              class="text-xs font-medium text-emerald-600 hover:underline">
-              Settle
-            </button>` : ''}
-          <button onclick="openEditRecordModal('${r.id}')"
-            class="text-xs font-medium text-indigo-600 hover:underline">
-            Edit
-          </button>
-          <button onclick="deleteRecord('${r.id}')"
-            class="text-xs font-medium text-rose-600 hover:underline">
-            Delete
-          </button>
-        </td>
-      </tr>
-    `;
-  }).join('');
+  if (!window.google || !google.accounts || !google.accounts.oauth2) {
+    showToast('Google sign-in is still loading. Check your connection and try again.', 'error');
+    return;
+  }
+  const tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: clientId,
+    scope: 'https://www.googleapis.com/auth/drive.file',
+    callback: async response => {
+      if (response.error || !response.access_token) {
+        showToast('Google authorization was not completed.', 'error');
+        return;
+      }
+      await uploadBackupFileToDrive(response.access_token);
+    }
+  });
+  tokenClient.requestAccessToken({ prompt: 'consent' });
 }
 
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function setUnsaved(flag) {
-  state.hasUnsaved = flag;
-  const banner = document.getElementById('unsavedBanner');
-  if (flag) {
-    banner.classList.remove('hidden');
-  } else {
-    banner.classList.add('hidden');
+async function uploadBackupFileToDrive(accessToken) {
+  const fileName = `medledger-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const backup = JSON.stringify({ exportedAt: new Date().toISOString(), source: 'MedLedger Pro', records: state.records }, null, 2);
+  const boundary = `medledger_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+  const body = [
+    `--${boundary}`,
+    'Content-Type: application/json; charset=UTF-8',
+    '',
+    JSON.stringify({ name: fileName, mimeType: 'application/json' }),
+    `--${boundary}`,
+    'Content-Type: application/json',
+    '',
+    backup,
+    `--${boundary}--`,
+    ''
+  ].join('\r\n');
+  try {
+    const response = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': `multipart/related; boundary="${boundary}"` },
+      body
+    });
+    let result = {};
+    try { result = await response.json(); } catch (error) {
+      if (response.ok) throw new Error('Google Drive returned an unreadable response.');
+    }
+    if (!response.ok) throw new Error(result.error && result.error.message ? result.error.message : `Upload failed (HTTP ${response.status})`);
+    showToast(`Backup saved to Google Drive as ${fileName}.`, 'success');
+  } catch (error) {
+    console.error(error);
+    showToast(`Google Drive backup failed: ${error.message}`, 'error');
   }
 }
 
-function setSyncBadge(text, classes) {
-  const badge = document.getElementById('syncStatusBadge');
-  badge.textContent = text;
-  badge.className = `text-xs font-medium px-2.5 py-1 rounded-full ${classes}`;
+function startVoiceSearch() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    showToast('Voice search is not supported in this browser. You can type a name, village or mobile number.', 'error');
+    return;
+  }
+  const recognition = new SpeechRecognition();
+  recognition.lang = navigator.language || 'en-IN';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  recognition.onresult = event => {
+    byId('searchInput').value = event.results[0][0].transcript;
+    renderCustomers();
+  };
+  recognition.onerror = event => showToast(`Voice search could not start: ${event.error}.`, 'error');
+  recognition.start();
 }
 
-function showToast(msg, type = 'info') {
-  const toast = document.getElementById('toast');
-  toast.textContent = msg;
-  toast.className = `fixed bottom-5 right-5 z-50 max-w-sm text-sm px-4 py-3 rounded-xl shadow-lg text-white ${
-    type === 'error' ? 'bg-rose-600' : 'bg-slate-900'
-  }`;
-  toast.classList.remove('hidden');
-  clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 4000);
-}
-
-// ============================================================================
-// 8. MODAL & FORM BINDINGS
-// ============================================================================
-
-function openAddRecordModal() {
-  document.getElementById('recordModalTitle').textContent = 'Add New Record';
-  document.getElementById('editRecordId').value = '';
-  document.getElementById('fieldName').value = '';
-  document.getElementById('fieldNote').value = '';
-  document.getElementById('fieldTotal').value = '';
-  document.getElementById('fieldPaid').value = '0';
-  updateRecordPreview();
-  document.getElementById('recordModal').classList.remove('hidden');
-}
-
-window.openEditRecordModal = function(id) {
-  const rec = state.records.find(r => r.id === id);
-  if (!rec) return;
-  document.getElementById('recordModalTitle').textContent = `Edit Record (${rec.id})`;
-  document.getElementById('editRecordId').value = rec.id;
-  document.getElementById('fieldName').value = rec.name;
-  document.getElementById('fieldNote').value = rec.note || '';
-  document.getElementById('fieldTotal').value = rec.total;
-  document.getElementById('fieldPaid').value = rec.paid;
-  updateRecordPreview();
-  document.getElementById('recordModal').classList.remove('hidden');
-};
-
-function closeRecordModal() {
-  document.getElementById('recordModal').classList.add('hidden');
-}
-
-function updateRecordPreview() {
-  const total = document.getElementById('fieldTotal').value;
-  const paid = document.getElementById('fieldPaid').value;
-  const { remaining, status } = computeRecordFields(total, paid);
-
-  document.getElementById('previewRemaining').textContent = formatCurrency(remaining);
-  const badge = document.getElementById('previewStatus');
-  badge.textContent = status;
-  badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold ' + (
-    status === 'Paid'
-      ? 'bg-emerald-100 text-emerald-700'
-      : status === 'Partial'
-      ? 'bg-amber-100 text-amber-700'
-      : 'bg-rose-100 text-rose-700'
-  );
-}
-
-function openSettingsModal() {
-  document.getElementById('cfgOwner').value = state.config.owner || '09ece09';
-  document.getElementById('cfgRepo').value = state.config.repo || 'balance-sheet-data';
-  document.getElementById('cfgPath').value = state.config.path || 'data.json';
-  document.getElementById('cfgToken').value = state.config.token || '';
-  document.getElementById('cfgPassphrase').value = state.config.passphrase || '';
-  document.getElementById('cfgGoogleClientId').value = state.config.googleClientId || '';
-  document.getElementById('settingsModal').classList.remove('hidden');
-}
-
-function closeSettingsModal() {
-  document.getElementById('settingsModal').classList.add('hidden');
+function refreshIcons() {
+  if (window.lucide) window.lucide.createIcons();
 }
 
 function bindEvents() {
-  // Header Buttons
-  document.getElementById('loadBtn').addEventListener('click', fetchFromGitHub);
-  document.getElementById('syncBtn').addEventListener('click', saveToGitHub);
-  document.getElementById('bannerSyncBtn').addEventListener('click', saveToGitHub);
-  document.getElementById('driveBackupBtn').addEventListener('click', backupToGoogleDrive);
-  document.getElementById('openSettingsBtn').addEventListener('click', openSettingsModal);
-
-  // Export Dropdown
-  const exportMenuBtn = document.getElementById('exportMenuBtn');
-  const exportDropdown = document.getElementById('exportDropdown');
-  exportMenuBtn.addEventListener('click', () => exportDropdown.classList.toggle('hidden'));
-  document.addEventListener('click', (e) => {
-    if (!exportMenuBtn.contains(e.target) && !exportDropdown.contains(e.target)) {
-      exportDropdown.classList.add('hidden');
-    }
+  byId('syncBtn').addEventListener('click', saveToGitHub);
+  byId('loadBtn').addEventListener('click', fetchFromGitHub);
+  byId('bannerSyncBtn').addEventListener('click', saveToGitHub);
+  byId('themeToggle').addEventListener('click', toggleTheme);
+  byId('openSettingsBtn').addEventListener('click', () => {
+    populateSettingsForm();
+    navigateTo('settings');
   });
-  document.getElementById('exportJsonBtn').addEventListener('click', () => {
-    exportDropdown.classList.add('hidden');
-    downloadLocalJson();
+  byId('exportMenuBtn').addEventListener('click', event => {
+    event.stopPropagation();
+    openExportMenu();
   });
-  document.getElementById('exportCsvBtn').addEventListener('click', () => {
-    exportDropdown.classList.add('hidden');
-    downloadLocalCsv();
+  byId('exportJsonBtn').addEventListener('click', () => {
+    byId('exportDropdown').classList.add('hidden');
+    downloadJson();
   });
-
-  // Search & Filter
-  document.getElementById('searchInput').addEventListener('input', renderAll);
-  document.getElementById('statusFilter').addEventListener('change', renderAll);
-
-  // Record Modal
-  document.getElementById('openAddModalBtn').addEventListener('click', openAddRecordModal);
-  document.getElementById('closeRecordModalBtn').addEventListener('click', closeRecordModal);
-  document.getElementById('cancelRecordBtn').addEventListener('click', closeRecordModal);
-  document.getElementById('fieldTotal').addEventListener('input', updateRecordPreview);
-  document.getElementById('fieldPaid').addEventListener('input', updateRecordPreview);
-
-  document.getElementById('recordForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    upsertRecord({
-      id: document.getElementById('editRecordId').value || null,
-      name: document.getElementById('fieldName').value,
-      note: document.getElementById('fieldNote').value,
-      total: document.getElementById('fieldTotal').value,
-      paid: document.getElementById('fieldPaid').value
-    });
-    closeRecordModal();
-    showToast('Record saved locally. Click "Save & Sync to GitHub" to commit.');
+  byId('exportCsvBtn').addEventListener('click', () => {
+    byId('exportDropdown').classList.add('hidden');
+    downloadCsv();
   });
-
-  // Delete Confirmation Modal
-  document.getElementById('cancelDeleteBtn').addEventListener('click', closeDeleteModal);
-  document.getElementById('confirmDeleteBtn').addEventListener('click', executePermanentDelete);
-
-  // Settings Modal
-  document.getElementById('closeSettingsBtn').addEventListener('click', closeSettingsModal);
-  document.getElementById('cancelSettingsBtn').addEventListener('click', closeSettingsModal);
-
-  document.getElementById('settingsForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    state.config = {
-      owner: document.getElementById('cfgOwner').value.trim(),
-      repo: document.getElementById('cfgRepo').value.trim(),
-      path: document.getElementById('cfgPath').value.trim() || 'data.json',
-      token: document.getElementById('cfgToken').value.trim(),
-      passphrase: document.getElementById('cfgPassphrase').value,
-      googleClientId: document.getElementById('cfgGoogleClientId').value.trim()
-    };
-    saveConfigToStorage();
-    closeSettingsModal();
-    fetchFromGitHub();
-  });
-
-  document.getElementById('clearSettingsBtn').addEventListener('click', () => {
-    if (!confirm('Remove saved GitHub token and settings from this browser?')) return;
-    localStorage.removeItem(STORAGE_KEY);
+  byId('driveBackupBtn').addEventListener('click', backupToGoogleDrive);
+  byId('driveBackupAction').addEventListener('click', backupToGoogleDrive);
+  byId('backupJsonAction').addEventListener('click', downloadJson);
+  byId('backupCsvAction').addEventListener('click', downloadCsv);
+  byId('testConnectionBtn').addEventListener('click', testGitHubConnection);
+  byId('clearSettingsBtn').addEventListener('click', () => {
+    if (!window.confirm('Remove GitHub and Google credentials from this browser? Your customer list will stay on this device.')) return;
     state.config.token = '';
     state.config.passphrase = '';
     state.config.googleClientId = '';
-    closeSettingsModal();
-    showToast('Saved credentials cleared from browser.');
+    try {
+      saveConfigToStorage();
+      populateSettingsForm();
+      setSyncBadge('Local only', 'idle');
+      showToast('Saved credentials cleared. Your customer list is unchanged.');
+    } catch (error) {
+      showToast(`Could not clear saved credentials: ${error.message}`, 'error');
+    }
+  });
+  byId('settingsForm').addEventListener('submit', event => {
+    event.preventDefault();
+    state.config = configFromForm();
+    try {
+      saveConfigToStorage();
+      showToast('Settings saved on this device.', 'success');
+      if (state.config.token) fetchFromGitHub();
+      else setSyncBadge('Local only', 'idle');
+    } catch (error) {
+      showToast(`Could not save settings: ${error.message}`, 'error');
+    }
+  });
+
+  byId('searchInput').addEventListener('input', renderCustomers);
+  byId('voiceSearchBtn').addEventListener('click', startVoiceSearch);
+  document.querySelectorAll('.filter-chip').forEach(button => {
+    button.addEventListener('click', () => {
+      state.currentFilter = button.dataset.filter;
+      renderCustomers();
+    });
+  });
+  byId('fieldTotal').addEventListener('input', updateRecordPreview);
+  byId('recordForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const photoFile = byId('fieldPhoto').files[0];
+    const editId = byId('editRecordId').value;
+    const previous = editId ? state.records.find(record => record.id === editId) : null;
+    try {
+      const photo = photoFile ? await readPhoto(photoFile) : '';
+      const details = {
+        name: byId('fieldName').value,
+        village: byId('fieldVillage').value,
+        mobile: byId('fieldMobile').value,
+        note: byId('fieldNote').value,
+        remaining: byId('fieldTotal').value,
+        photo
+      };
+      if (previous) updateCustomer(editId, details);
+      else addCustomer(details);
+      closeRecordModal();
+    } catch (error) {
+      showToast(`Could not save customer: ${error.message}`, 'error');
+    }
+  });
+  byId('closeRecordModalBtn').addEventListener('click', closeRecordModal);
+  byId('cancelRecordBtn').addEventListener('click', closeRecordModal);
+  byId('entryForm').addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      recordTransaction(byId('entryRecordId').value, byId('entryType').value, byId('entryAmount').value, byId('entryNote').value);
+      closeEntryModal();
+    } catch (error) {
+      showToast(error.message, 'error');
+    }
+  });
+  byId('closeEntryModalBtn').addEventListener('click', closeEntryModal);
+  byId('cancelEntryBtn').addEventListener('click', closeEntryModal);
+  byId('closeProfileModalBtn').addEventListener('click', closeProfile);
+  byId('cancelDeleteBtn').addEventListener('click', closeDeleteModal);
+  byId('confirmDeleteBtn').addEventListener('click', executeDelete);
+
+  document.addEventListener('click', event => {
+    if (!event.target.closest('.menu-wrap')) byId('exportDropdown').classList.add('hidden');
+    const navigation = event.target.closest('[data-navigate]');
+    if (navigation) {
+      event.preventDefault();
+      navigateTo(navigation.dataset.navigate);
+    }
+    const action = event.target.closest('[data-action]');
+    if (!action) return;
+    const id = action.dataset.id;
+    switch (action.dataset.action) {
+      case 'add-customer': openAddCustomer(); break;
+      case 'due': openEntryModal(id, 'due'); break;
+      case 'payment': openEntryModal(id, 'payment'); break;
+      case 'profile': renderProfile(id); break;
+      case 'edit':
+        closeProfile();
+        openEditCustomer(id);
+        break;
+      case 'delete': requestDelete(id); break;
+      default: break;
+    }
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    closeRecordModal();
+    closeEntryModal();
+    closeProfile();
+    closeDeleteModal();
+    byId('exportDropdown').classList.add('hidden');
   });
 }

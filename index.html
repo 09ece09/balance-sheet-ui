@@ -1,296 +1,170 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Private Balance Sheet Manager</title>
-  <!-- Tailwind CSS CDN -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f8ff">
+  <meta name="description" content="A simple, private way to manage customer dues for your medical shop.">
+  <title>MedLedger Pro — Smart Medical Due Management</title>
+  <script>
+    tailwind = { config: { theme: { extend: { colors: { brand: '#2563EB', aqua: '#06B6D4' } } } } };
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Identity Services (OAuth 2.0 for Google Drive Backup) -->
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <link rel="stylesheet" href="style.css">
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen font-sans antialiased">
+<body>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
 
-  <!-- Top Navigation Header -->
-  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <div class="bg-indigo-600 text-white p-2 rounded-lg font-bold text-lg tracking-tight">
-          ₹ / $
-        </div>
-        <div>
-          <h1 class="text-xl font-bold text-slate-900">Due &amp; Balance Sheet</h1>
-          <p class="text-xs text-slate-500">
-            Private Repo Sync (<span id="headerRepoLabel" class="font-mono text-indigo-600">09ece09/balance-sheet-data</span>)
-          </p>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="MedLedger Pro home" data-navigate="dashboard">
+      <span class="brand-mark"><i data-lucide="cross"></i></span>
+      <span class="brand-copy"><strong>MedLedger <em>Pro</em></strong><small>Smart medical due management</small></span>
+    </a>
+    <div class="header-actions">
+      <span id="syncStatusBadge" class="sync-pill"><span class="sync-dot"></span><span id="syncLabel">Local only</span></span>
+      <button id="themeToggle" class="icon-button" type="button" aria-label="Toggle dark mode" title="Toggle theme"><i data-lucide="moon"></i></button>
+      <button id="loadBtn" class="icon-button" type="button" aria-label="Sync from GitHub" title="Sync from GitHub"><i data-lucide="refresh-cw"></i></button>
+      <div class="menu-wrap">
+        <button id="exportMenuBtn" class="icon-button" type="button" aria-label="Backup and export" title="Backup and export"><i data-lucide="hard-drive-download"></i></button>
+        <div id="exportDropdown" class="dropdown hidden">
+          <button id="driveBackupBtn" type="button"><i data-lucide="cloud-upload"></i> Google Drive backup</button>
+          <button id="exportJsonBtn" type="button"><i data-lucide="file-json-2"></i> Export JSON</button>
+          <button id="exportCsvBtn" type="button"><i data-lucide="sheet"></i> Export CSV</button>
         </div>
       </div>
-
-      <!-- Action Toolbar -->
-      <div class="flex flex-wrap items-center gap-2.5">
-        <span id="syncStatusBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-          Not synced yet
-        </span>
-
-        <button id="loadBtn" type="button"
-          class="px-3.5 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
-          Reload from GitHub
-        </button>
-
-        <button id="syncBtn" type="button"
-          class="px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition flex items-center gap-2">
-          <span>Save &amp; Sync to GitHub</span>
-        </button>
-
-        <button id="driveBackupBtn" type="button"
-          class="px-3.5 py-2 text-sm font-medium rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
-          Backup to Google Drive
-        </button>
-
-        <div class="relative inline-block">
-          <button id="exportMenuBtn" type="button"
-            class="px-3 py-2 text-sm font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
-            Export ▾
-          </button>
-          <div id="exportDropdown" class="hidden absolute right-0 mt-1 w-40 bg-white border border-slate-200 rounded-lg shadow-lg py-1 z-40">
-            <button id="exportJsonBtn" class="w-full text-left px-4 py-2 text-sm hover:bg-slate-100">Download JSON</button>
-            <button id="exportCsvBtn" class="w-full text-left px-4 py-2 text-sm hover:bg-slate-100">Download CSV</button>
-          </div>
-        </div>
-
-        <button id="openSettingsBtn" type="button"
-          class="px-3.5 py-2 text-sm font-medium rounded-lg bg-slate-800 hover:bg-slate-900 text-white transition">
-          ⚙ Settings
-        </button>
-      </div>
+      <button id="syncBtn" class="button button-primary header-sync" type="button"><i data-lucide="cloud-upload"></i><span>Sync</span></button>
+      <button id="openSettingsBtn" class="icon-button" type="button" aria-label="Settings" title="Settings"><i data-lucide="settings-2"></i></button>
     </div>
   </header>
 
-  <!-- Main Content -->
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-
-    <!-- Unsaved Changes Banner -->
-    <div id="unsavedBanner" class="hidden bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl flex items-center justify-between">
-      <span class="text-sm font-medium">You have local changes that haven't been committed to your private GitHub repository yet.</span>
-      <button id="bannerSyncBtn" class="text-sm font-semibold underline hover:text-amber-700">Sync Now →</button>
-    </div>
-
-    <!-- Summary Dashboard Cards -->
-    <section class="grid grid-cols-1 md:grid-cols-3 gap-5">
-      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-        <p class="text-sm font-medium text-slate-500">Total Amount</p>
-        <p id="cardTotalAmount" class="text-3xl font-bold text-slate-900 mt-1">0.00</p>
-        <p id="cardRecordCount" class="text-xs text-slate-400 mt-2">0 records</p>
+  <main class="app-shell">
+    <section class="view active" data-view="dashboard" id="dashboardView">
+      <div class="welcome-row">
+        <div><p class="eyebrow"><span class="eyebrow-dot"></span> YOUR SHOP, IN CONTROL</p><h1>Good day<span class="heading-period">.</span></h1><p class="welcome-subtitle">A clear view of your shop’s outstanding balances.</p></div>
+        <button class="button button-primary desktop-add" type="button" data-action="add-customer"><i data-lucide="user-round-plus"></i> Add customer</button>
       </div>
 
-      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-        <p class="text-sm font-medium text-slate-500">Total Paid</p>
-        <p id="cardTotalPaid" class="text-3xl font-bold text-emerald-600 mt-1">0.00</p>
-        <p id="cardPaidPercent" class="text-xs text-emerald-600/80 mt-2">0% collected</p>
-      </div>
+      <div id="unsavedBanner" class="unsaved-banner hidden"><span><i data-lucide="cloud-off"></i> Changes saved on this device, not yet synced.</span><button id="bannerSyncBtn" type="button">Sync now <i data-lucide="arrow-up-right"></i></button></div>
 
-      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-        <p class="text-sm font-medium text-slate-500">Total Remaining Due</p>
-        <p id="cardTotalRemaining" class="text-3xl font-bold text-rose-600 mt-1">0.00</p>
-        <p id="cardUnpaidCount" class="text-xs text-rose-600/80 mt-2">0 pending accounts</p>
+      <section class="stats-grid" aria-label="Shop overview">
+        <article class="stat-card stat-due"><div class="stat-top"><span class="stat-icon"><i data-lucide="wallet"></i></span><span class="trend trend-warn"><i data-lucide="trending-up"></i> To collect</span></div><p class="stat-label">Total outstanding</p><strong class="stat-value"><span class="currency">₹</span><span id="cardTotalRemaining">0</span></strong><p id="cardUnpaidCount" class="stat-foot">0 customers with a balance</p><span class="stat-orb"></span></article>
+        <article class="stat-card stat-customers"><div class="stat-top"><span class="stat-icon"><i data-lucide="users-round"></i></span><span class="trend trend-blue"><i data-lucide="shield-check"></i> Your customers</span></div><p class="stat-label">Total customers</p><strong class="stat-value" id="cardCustomerCount">0</strong><p class="stat-foot">Saved privately on this device</p><span class="stat-orb"></span></article>
+        <article class="stat-card stat-today"><div class="stat-top"><span class="stat-icon"><i data-lucide="calendar-clock"></i></span><span class="trend trend-orange"><i data-lucide="clock-3"></i> Today</span></div><p class="stat-label">Due activity today</p><strong class="stat-value" id="cardDueToday">0</strong><p class="stat-foot">Customers with due activity today</p><span class="stat-orb"></span></article>
+        <article class="stat-card stat-collected"><div class="stat-top"><span class="stat-icon"><i data-lucide="badge-indian-rupee"></i></span><span class="trend trend-green"><i data-lucide="arrow-down-left"></i> This month</span></div><p class="stat-label">Collected this month</p><strong class="stat-value"><span class="currency">₹</span><span id="cardCollectedMonth">0</span></strong><p class="stat-foot">Payments recorded this month</p><span class="stat-orb"></span></article>
+      </section>
+
+      <div class="dashboard-columns">
+        <section class="panel customers-preview">
+          <div class="section-heading"><div><p class="eyebrow">QUICK LOOK</p><h2>Customers to follow up</h2></div><button class="text-button" type="button" data-navigate="customers">View all <i data-lucide="arrow-right"></i></button></div>
+          <div id="dashboardCustomers" class="mini-customer-list"></div>
+        </section>
+        <section class="panel activity-panel">
+          <div class="section-heading"><div><p class="eyebrow">RECENT UPDATES</p><h2>Activity</h2></div><span class="section-icon"><i data-lucide="activity"></i></span></div>
+          <div id="activityFeed" class="activity-feed"></div>
+        </section>
+      </div>
+      <div class="privacy-note"><i data-lucide="lock-keyhole"></i><span>Your customer records stay in your browser unless you choose to sync them to your private GitHub repository.</span></div>
+    </section>
+
+    <section class="view" data-view="customers" id="customersView">
+      <div class="view-heading"><div><p class="eyebrow">YOUR CUSTOMER BOOK</p><h1>Customers<span class="heading-period">.</span></h1><p class="welcome-subtitle">Find a customer or update a balance in seconds.</p></div><button class="button button-primary desktop-add" type="button" data-action="add-customer"><i data-lucide="user-round-plus"></i> Add customer</button></div>
+      <div class="search-panel">
+        <label class="search-box"><i data-lucide="search"></i><input id="searchInput" type="search" placeholder="Search name, village or mobile…" autocomplete="off"><button id="voiceSearchBtn" type="button" aria-label="Search by voice" title="Search by voice"><i data-lucide="mic"></i></button></label>
+        <div class="filter-row" role="group" aria-label="Filter customers">
+          <button class="filter-chip active" type="button" data-filter="ALL">All <span id="filterAllCount">0</span></button>
+          <button class="filter-chip" type="button" data-filter="Unpaid">Unpaid <span id="filterUnpaidCount">0</span></button>
+          <button class="filter-chip" type="button" data-filter="Partial">Partial <span id="filterPartialCount">0</span></button>
+          <button class="filter-chip" type="button" data-filter="Paid">Paid <span id="filterPaidCount">0</span></button>
+          <span class="results-label" id="resultsLabel">0 customers</span>
+        </div>
+      </div>
+      <div id="customerGrid" class="customer-grid"></div>
+      <div id="emptyState" class="empty-state hidden"><span class="empty-icon"><i data-lucide="notebook-tabs"></i></span><h3>No customers here yet</h3><p>Add a customer to start keeping track of shop dues.</p><button class="button button-primary" type="button" data-action="add-customer"><i data-lucide="plus"></i> Add your first customer</button></div>
+    </section>
+
+    <section class="view" data-view="analytics" id="analyticsView">
+      <div class="view-heading"><div><p class="eyebrow">A LITTLE MORE CLARITY</p><h1>Insights<span class="heading-period">.</span></h1><p class="welcome-subtitle">See collections, outstanding balances and active villages.</p></div></div>
+      <div class="analytics-grid">
+        <section class="panel chart-panel"><div class="section-heading"><div><p class="eyebrow">CASH FLOW</p><h2>Monthly collections</h2></div><span class="chart-caption">Last 6 months</span></div><div class="chart-wrap"><canvas id="monthlyChart" aria-label="Monthly collections chart"></canvas></div></section>
+        <section class="panel list-panel"><div class="section-heading"><div><p class="eyebrow">FOLLOW UP FIRST</p><h2>Top outstanding</h2></div><span class="section-icon"><i data-lucide="bar-chart-3"></i></span></div><div id="topDueList" class="rank-list"></div></section>
+        <section class="panel list-panel villages-panel"><div class="section-heading"><div><p class="eyebrow">AROUND YOUR AREA</p><h2>Active villages</h2></div><span class="section-icon"><i data-lucide="map-pinned"></i></span></div><div id="villageList" class="rank-list"></div></section>
       </div>
     </section>
 
-    <!-- Controls: Search, Filter & Add Record -->
-    <section class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div class="flex flex-1 flex-wrap items-center gap-3">
-        <input id="searchInput" type="text" placeholder="Search by name, note, or ID..."
-          class="w-full sm:w-72 px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-
-        <select id="statusFilter"
-          class="px-3.5 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-          <option value="ALL">All Statuses</option>
-          <option value="Unpaid">Unpaid</option>
-          <option value="Partial">Partial</option>
-          <option value="Paid">Paid</option>
-        </select>
-      </div>
-
-      <button id="openAddModalBtn" type="button"
-        class="px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
-        + Add New Record
-      </button>
-    </section>
-
-    <!-- Balance Sheet Table -->
-    <section class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
-          <thead>
-            <tr class="bg-slate-100 border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-600">
-              <th class="py-3.5 px-4">ID</th>
-              <th class="py-3.5 px-4">Name</th>
-              <th class="py-3.5 px-4">Description / Note</th>
-              <th class="py-3.5 px-4 text-right">Total</th>
-              <th class="py-3.5 px-4 text-right">Paid</th>
-              <th class="py-3.5 px-4 text-right">Remaining</th>
-              <th class="py-3.5 px-4 text-center">Status</th>
-              <th class="py-3.5 px-4">Last Updated</th>
-              <th class="py-3.5 px-4 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody id="recordsTableBody" class="divide-y divide-slate-200 text-sm">
-            <tr>
-              <td colspan="9" class="py-10 text-center text-slate-400">
-                Configure your GitHub Token in <strong>Settings</strong> or add a record to begin.
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <section class="view" data-view="settings" id="settingsView">
+      <div class="view-heading"><div><p class="eyebrow">YOUR DATA, YOUR CHOICE</p><h1>Settings<span class="heading-period">.</span></h1><p class="welcome-subtitle">Connect private storage and choose how to keep a backup.</p></div></div>
+      <div class="settings-grid">
+        <section class="panel settings-panel"><div class="section-heading"><div><p class="eyebrow">PRIVATE CLOUD SYNC</p><h2>GitHub storage</h2></div><span class="section-icon"><i data-lucide="github"></i></span></div>
+          <p class="settings-intro">Your site is static. GitHub stores your encrypted or plain JSON file in a private repository; your access token is kept in this browser only.</p>
+          <form id="settingsForm" class="form-grid">
+            <label class="field"><span>GitHub username</span><input id="cfgOwner" type="text" required autocomplete="username" placeholder="your-username"></label>
+            <label class="field"><span>Private repository</span><input id="cfgRepo" type="text" required placeholder="medledger-data"></label>
+            <label class="field field-wide"><span>Data file path</span><input id="cfgPath" type="text" required value="data.json" placeholder="data.json"></label>
+            <label class="field field-wide"><span>GitHub fine-grained token</span><input id="cfgToken" type="password" required autocomplete="off" placeholder="github_pat_…"><small>Grant Contents read/write access to this private repository. Never share this token.</small></label>
+            <label class="field field-wide"><span>Encryption passphrase <small>Optional</small></span><input id="cfgPassphrase" type="password" autocomplete="new-password" placeholder="Encrypt your backup before upload"><small>Keep a safe copy. Without this exact passphrase, encrypted data cannot be recovered.</small></label>
+            <label class="field field-wide"><span>Google Drive client ID <small>Optional</small></span><input id="cfgGoogleClientId" type="text" autocomplete="off" placeholder="123…apps.googleusercontent.com"></label>
+            <div class="settings-actions field-wide"><button id="clearSettingsBtn" class="text-button danger-text" type="button">Clear saved credentials</button><div><button id="testConnectionBtn" class="button button-soft" type="button">Test connection</button><button class="button button-primary" type="submit"><i data-lucide="save"></i> Save settings</button></div></div>
+          </form>
+        </section>
+        <section class="panel backup-panel"><div class="section-heading"><div><p class="eyebrow">A COPY FOR PEACE OF MIND</p><h2>Backup & export</h2></div><span class="section-icon"><i data-lucide="archive"></i></span></div>        <p class="settings-intro">Download a copy anytime, or upload a backup to your Google Drive. JSON and Drive backups include transaction history; CSV exports the customer list.</p><div class="backup-actions"><button id="backupJsonAction" class="button button-soft" type="button"><i data-lucide="file-json-2"></i> Download JSON</button><button id="backupCsvAction" class="button button-soft" type="button"><i data-lucide="sheet"></i> Download CSV</button><button id="driveBackupAction" class="button button-soft" type="button"><i data-lucide="cloud-upload"></i> Back up to Drive</button></div><div class="backup-status"><i data-lucide="shield-check"></i><span><strong>Private by design</strong><br>Nothing uploads until you choose Sync or Backup.</span></div></section>
       </div>
     </section>
   </main>
 
-  <!-- Add / Edit Record Modal -->
-  <div id="recordModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-5">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h2 id="recordModalTitle" class="text-lg font-bold text-slate-900">Add New Record</h2>
-        <button id="closeRecordModalBtn" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
-      </div>
+  <nav class="bottom-nav" aria-label="Main navigation">
+    <button class="nav-item active" type="button" data-navigate="dashboard"><i data-lucide="layout-dashboard"></i><span>Home</span></button>
+    <button class="nav-item" type="button" data-navigate="customers"><i data-lucide="users-round"></i><span>Customers</span></button>
+    <button class="nav-add" type="button" data-action="add-customer" aria-label="Add customer"><i data-lucide="plus"></i></button>
+    <button class="nav-item" type="button" data-navigate="analytics"><i data-lucide="chart-no-axes-combined"></i><span>Insights</span></button>
+    <button class="nav-item" type="button" data-navigate="settings"><i data-lucide="settings-2"></i><span>Settings</span></button>
+  </nav>
 
-      <form id="recordForm" class="space-y-4">
-        <input type="hidden" id="editRecordId" />
-
-        <div>
-          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Name *</label>
-          <input id="fieldName" type="text" required placeholder="Client / Person / Vendor name"
-            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Description / Note</label>
-          <input id="fieldNote" type="text" placeholder="Invoice #104, Project milestone, etc."
-            class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Total Amount *</label>
-            <input id="fieldTotal" type="number" step="0.01" min="0" required placeholder="0.00"
-              class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Paid Amount *</label>
-            <input id="fieldPaid" type="number" step="0.01" min="0" required placeholder="0.00"
-              class="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
-          </div>
-        </div>
-
-        <!-- Live Preview of Remaining & Status -->
-        <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center justify-between text-sm">
-          <div>
-            <span class="text-slate-500">Remaining:</span>
-            <strong id="previewRemaining" class="ml-1 text-slate-900">0.00</strong>
-          </div>
-          <span id="previewStatus" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700">
-            Unpaid
-          </span>
-        </div>
-
-        <div class="flex justify-end gap-2.5 pt-2">
-          <button type="button" id="cancelRecordBtn"
-            class="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 hover:bg-slate-50">
-            Cancel
-          </button>
-          <button type="submit"
-            class="px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white">
-            Save Record
-          </button>
-        </div>
+  <div id="recordModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="recordModalTitle">
+    <div class="modal-card">
+      <div class="modal-heading"><div><p class="eyebrow">CUSTOMER DETAILS</p><h2 id="recordModalTitle">Add customer</h2></div><button id="closeRecordModalBtn" class="icon-button" type="button" aria-label="Close"><i data-lucide="x"></i></button></div>
+      <form id="recordForm" class="form-grid">
+        <input type="hidden" id="editRecordId">
+        <label class="field field-wide"><span>Customer name</span><input id="fieldName" type="text" required maxlength="80" placeholder="e.g. Ramesh Kumar" autocomplete="name"></label>
+        <label class="field"><span>Village</span><input id="fieldVillage" type="text" maxlength="80" placeholder="Village name"></label>
+        <label class="field"><span>Mobile number</span><input id="fieldMobile" type="tel" inputmode="tel" maxlength="20" placeholder="10-digit number"></label>
+        <label class="field field-wide"><span>Current due amount <small>₹</small></span><input id="fieldTotal" type="number" step="0.01" min="0" required placeholder="0" inputmode="decimal"></label>
+        <input id="fieldPaid" type="hidden" value="0">
+        <div class="balance-preview field-wide"><span>Outstanding after payments</span><strong>₹<span id="previewRemaining">0</span></strong><span id="previewStatus" class="status-badge unpaid">Unpaid</span></div>
+        <label class="field field-wide"><span>Medicine / visit note <small>Optional</small></span><textarea id="fieldNote" rows="2" maxlength="300" placeholder="A short reminder for yourself"></textarea></label>
+        <label class="field field-wide photo-field"><span>Profile photo <small>Optional</small></span><input id="fieldPhoto" type="file" accept="image/*"><small>Image stays in this browser and is included in backups.</small></label>
+        <div class="modal-actions field-wide"><button id="cancelRecordBtn" class="button button-soft" type="button">Cancel</button><button class="button button-primary" type="submit"><i data-lucide="check"></i> Save customer</button></div>
       </form>
     </div>
   </div>
 
-  <!-- Settings Modal -->
-  <div id="settingsModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-5 max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <div>
-          <h2 class="text-lg font-bold text-slate-900">Storage &amp; Backup Settings</h2>
-          <p class="text-xs text-slate-500">Stored strictly in your browser's <code>localStorage</code>.</p>
-        </div>
-        <button id="closeSettingsBtn" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
-      </div>
-
-      <form id="settingsForm" class="space-y-4">
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">GitHub Owner *</label>
-            <input id="cfgOwner" type="text" required value="09ece09"
-              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Private Data Repo *</label>
-            <input id="cfgRepo" type="text" required value="balance-sheet-data"
-              class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">File Path in Private Repo *</label>
-          <input id="cfgPath" type="text" required value="data.json"
-            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">
-            GitHub Fine-Grained PAT * <span class="text-slate-400 font-normal">(Contents: Read &amp; Write on balance-sheet-data)</span>
-          </label>
-          <input id="cfgToken" type="password" required placeholder="github_pat_..."
-            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
-        </div>
-
-        <div class="border-t border-slate-100 pt-3">
-          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">
-            Optional Master Passphrase <span class="text-slate-400 font-normal">(Client-side AES-GCM encryption)</span>
-          </label>
-          <input id="cfgPassphrase" type="password" placeholder="Leave blank for plain JSON in private repo"
-            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
-          <p class="text-[11px] text-slate-400 mt-1">
-            If set, data is encrypted with AES-256-GCM before leaving your browser. You must use the same passphrase to decrypt later.
-          </p>
-        </div>
-
-        <div class="border-t border-slate-100 pt-3">
-          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">
-            Google Cloud OAuth Client ID <span class="text-slate-400 font-normal">(For Google Drive Backup)</span>
-          </label>
-          <input id="cfgGoogleClientId" type="text" placeholder="1234567890-abc.apps.googleusercontent.com"
-            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono" />
-          <p class="text-[11px] text-slate-400 mt-1">
-            Add <code>https://09ece09.github.io</code> to Authorized JavaScript origins in Google Cloud Console.
-          </p>
-        </div>
-
-        <div class="flex items-center justify-between pt-3">
-          <button type="button" id="clearSettingsBtn" class="text-xs text-rose-600 hover:underline">
-            Clear Saved Credentials
-          </button>
-          <div class="flex gap-2">
-            <button type="button" id="cancelSettingsBtn"
-              class="px-4 py-2 text-sm font-medium rounded-lg border border-slate-300 hover:bg-slate-50">
-              Cancel
-            </button>
-            <button type="submit"
-              class="px-4 py-2 text-sm font-semibold rounded-lg bg-slate-900 hover:bg-slate-800 text-white">
-              Save &amp; Connect
-            </button>
-          </div>
-        </div>
+  <div id="entryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="entryModalTitle">
+    <div class="modal-card compact-modal">
+      <div class="modal-heading"><div><p class="eyebrow">UPDATE BALANCE</p><h2 id="entryModalTitle">Add due</h2></div><button id="closeEntryModalBtn" class="icon-button" type="button" aria-label="Close"><i data-lucide="x"></i></button></div>
+      <form id="entryForm" class="form-grid">
+        <input id="entryRecordId" type="hidden"><input id="entryType" type="hidden">
+        <p id="entryCustomerName" class="entry-customer field-wide"></p>
+        <label class="field field-wide"><span id="entryAmountLabel">Amount</span><div class="amount-input"><span>₹</span><input id="entryAmount" type="number" min="0.01" step="0.01" required inputmode="decimal" placeholder="0"></div></label>
+        <label class="field field-wide"><span>Note <small>Optional</small></span><input id="entryNote" type="text" maxlength="180" placeholder="e.g. Monthly medicine"></label>
+        <div class="modal-actions field-wide"><button id="cancelEntryBtn" class="button button-soft" type="button">Cancel</button><button id="saveEntryBtn" class="button button-primary" type="submit"><i data-lucide="check"></i> Save entry</button></div>
       </form>
     </div>
   </div>
 
-  <!-- Toast Notification -->
-  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-lg"></div>
+  <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profileName">
+    <div class="modal-card profile-modal"><button id="closeProfileModalBtn" class="icon-button profile-close" type="button" aria-label="Close"><i data-lucide="x"></i></button><div id="profileContent"></div></div>
+  </div>
+  <template id="profileChartTemplate"><div class="profile-chart-wrap"><canvas id="profileAmountChart" aria-label="Customer transaction amount history"></canvas></div></template>
 
+  <div id="deleteConfirmModal" class="modal-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="deleteTitle">
+    <div class="modal-card compact-modal"><div class="modal-heading"><div><p class="eyebrow">PLEASE CONFIRM</p><h2 id="deleteTitle">Delete customer?</h2></div><span class="delete-mark"><i data-lucide="triangle-alert"></i></span></div><p class="settings-intro">This removes the customer and their transaction history from this device and from the next sync.</p><p id="deleteTargetName" class="delete-target"></p><div class="modal-actions"><button id="cancelDeleteBtn" class="button button-soft" type="button">Keep customer</button><button id="confirmDeleteBtn" class="button button-danger" type="button">Delete permanently</button></div></div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="app.js"></script>
 </body>
 </html>
