@@ -10,15 +10,15 @@ Open `index.html` in a modern browser, or publish this folder with GitHub Pages.
 
 1. Create a **private** GitHub repository for your data.
 2. Create a fine-grained personal access token limited to that repository, with **Contents: read and write** permission.
-3. In MedLedger Pro, open **Settings**, enter the GitHub username, repository, data file path (default `data.json`), and token, then save.
-4. Choose **Sync** to load or save records. Once connected, new customers, edits, payments, due entries, and deletions automatically sync to GitHub shortly after you save; the **Sync** button remains available for an immediate sync.
-5. Optionally set an encryption passphrase. The browser encrypts the data with AES-256-GCM before upload. Keep the passphrase safe; it cannot be recovered if lost.
+3. In MedLedger Pro, open **Settings** and connect with `username/repository-name` and your token. The app verifies that the repository is private before saving credentials in this browser.
+4. Use **Settings → General** to choose the data file path (default `data.json`). The **Sync** tab shows status and history and lets you sync immediately. New customers, edits, payments, due entries, and deletions automatically sync shortly after you save.
+5. Optionally set an encryption passphrase under **Settings → Security**. The browser encrypts the data with AES-256-GCM before upload. Keep the passphrase safe; it cannot be recovered if lost.
 
 The token and encryption passphrase are stored in this browser's local storage. This is a static client-side app, not a secret-management service: use a dedicated, least-privilege token, do not use a shared/public device, and revoke the token if the device is lost or access should end. The customer-data repository must remain private.
 
 ## Backups
 
-Use the backup menu to download JSON or CSV. JSON and Google Drive backups include customer transaction history. Google Drive backup is optional and requires a Google OAuth client ID configured for the site origin. CSV is a convenient customer-list export and does not include transaction details.
+Use **Settings → Backup** to download JSON or CSV, restore a JSON backup, or upload a backup to Google Drive. JSON and Drive backups include customer transaction history. Google Drive backup is optional and requires a Google OAuth client ID configured for the site origin. CSV is a convenient customer-list export and does not include transaction details.
 
 ## Data compatibility
 

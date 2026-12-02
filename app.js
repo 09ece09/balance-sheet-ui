@@ -5,11 +5,12 @@
 const STORAGE_KEY = 'bs_manager_config_v1';
 const LOCAL_CACHE_KEY = 'bs_manager_records_cache_v1';
 const THEME_KEY = 'medledger_theme_v1';
+const SYNC_HISTORY_KEY = 'bs_manager_sync_history_v1';
 
 const state = {
   config: {
-    owner: '09ece09',
-    repo: 'balance-sheet-data',
+    owner: '',
+    repo: '',
     path: 'data.json',
     token: '',
     passphrase: '',
@@ -30,7 +31,11 @@ const state = {
   chart: null,
   profileChart: null,
   insightCharts: [],
-  activeInsightTrigger: null
+  activeInsightTrigger: null,
+  syncStatus: 'idle',
+  syncHistory: [],
+  lastSyncAt: '',
+  settingsTab: 'general'
 };
 const metricAnimationFrames = new WeakMap();
 
@@ -39,10 +44,12 @@ document.addEventListener('DOMContentLoaded', initialize);
 function initialize() {
   loadConfigFromStorage();
   loadLocalCache();
+  loadSyncHistory();
   bindEvents();
   applySavedTheme();
   updateDashboardGreeting();
   renderAll();
+  renderSettingsAccess();
   if (state.config.token) {
     fetchFromGitHub();
   } else {
@@ -63,6 +70,20 @@ function loadConfigFromStorage() {
 
 function saveConfigToStorage() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state.config));
+}
+
+function loadSyncHistory() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SYNC_HISTORY_KEY) || '[]');
+    state.syncHistory = Array.isArray(saved)
+      ? saved.filter(item => item && typeof item.at === 'string' && typeof item.message === 'string').slice(0, 8)
+      : [];
+    state.lastSyncAt = state.syncHistory.find(item => item.status === 'success')?.at || '';
+  } catch (error) {
+    console.warn('Could not read sync history:', error);
+    state.syncHistory = [];
+    state.lastSyncAt = '';
+  }
 }
 
 function loadLocalCache() {
@@ -205,6 +226,112 @@ function setSyncBadge(label, status) {
   if (status === 'ok') badge.classList.add('is-ok');
   if (status === 'busy') badge.classList.add('is-busy');
   if (status === 'error') badge.classList.add('is-error');
+  state.syncStatus = status;
+  updateSettingsDashboard();
+}
+
+function updateSettingsDashboard() {
+  const dashboard = byId('settingsDashboard');
+  if (!dashboard) return;
+  const connected = Boolean(state.config.token && state.config.owner && state.config.repo);
+  const syncLabel = byId('syncLabel').textContent;
+  const cachedBytes = new Blob([JSON.stringify(state.records)]).size;
+  const syncedText = state.lastSyncAt
+    ? `${formatDate(state.lastSyncAt)} · ${new Date(state.lastSyncAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+    : 'Not synced yet';
+
+  byId('settingsRepoName').textContent = `${state.config.owner}/${state.config.repo}`;
+  byId('settingsCustomerCount').textContent = String(state.records.length);
+  byId('settingsLocalCustomerCount').textContent = String(state.records.length);
+  byId('settingsStorageSize').textContent = cachedBytes < 1024
+    ? `${cachedBytes} B`
+    : `${(cachedBytes / 1024).toFixed(1)} KB`;
+  byId('settingsAccountLastSync').textContent = state.lastSyncAt ? relativeDate(state.lastSyncAt) : 'Not synced yet';
+  byId('settingsLastSync').textContent = syncedText;
+  byId('settingsLastSyncDate').textContent = state.lastSyncAt
+    ? `Completed ${relativeDate(state.lastSyncAt).toLowerCase()}`
+    : 'Your sync time will appear here.';
+  byId('settingsAutoSyncStatus').textContent = connected ? 'On' : 'Off';
+  byId('settingsSyncState').textContent = state.syncStatus === 'busy'
+    ? (syncLabel || 'Syncing…')
+    : state.syncStatus === 'error'
+      ? 'Connection needs attention'
+      : state.hasUnsaved
+        ? 'Changes waiting to sync'
+        : state.lastSyncAt
+          ? 'Everything is up to date'
+          : 'Ready to sync';
+  byId('settingsSyncDescription').textContent = state.syncStatus === 'busy'
+    ? 'Securely updating your private customer records.'
+    : state.syncStatus === 'error'
+      ? 'Check your connection or credentials, then try again.'
+      : state.hasUnsaved
+        ? 'Your latest changes are saved on this device and waiting to sync.'
+        : 'Customer changes automatically sync after you save them.';
+
+  const progress = byId('settingsSyncProgressBar');
+  progress.classList.toggle('is-active', state.syncStatus === 'busy');
+  progress.classList.toggle('is-complete', state.syncStatus === 'ok');
+  const health = byId('settingsHealth');
+  health.classList.toggle('is-working', state.syncStatus === 'busy');
+  health.classList.toggle('is-attention', state.syncStatus === 'error');
+  health.classList.toggle('is-healthy', state.syncStatus !== 'busy' && state.syncStatus !== 'error');
+  byId('settingsHealthLabel').textContent = state.syncStatus === 'busy'
+    ? 'Syncing securely'
+    : state.syncStatus === 'error'
+      ? 'Check connection'
+      : 'Healthy';
+
+  const avatar = byId('settingsAvatar');
+  const avatarUrl = `https://github.com/${encodeURIComponent(state.config.owner)}.png?size=96`;
+  if (connected && avatar.dataset.avatarUrl !== avatarUrl) {
+    avatar.dataset.avatarUrl = avatarUrl;
+    avatar.hidden = false;
+    avatar.src = avatarUrl;
+  } else if (!connected) {
+    avatar.hidden = true;
+    avatar.removeAttribute('src');
+    delete avatar.dataset.avatarUrl;
+  }
+  avatar.onerror = () => { avatar.hidden = true; };
+
+  const history = byId('settingsSyncHistory');
+  history.innerHTML = state.syncHistory.length
+    ? state.syncHistory.slice(0, 5).map(item => `
+      <li class="settings-history-item ${escapeHtml(item.status)}">
+        <span class="settings-history-icon"><i data-lucide="${item.status === 'success' ? 'circle-check' : item.status === 'error' ? 'circle-alert' : 'plug-zap'}"></i></span>
+        <span class="settings-history-copy"><strong>${escapeHtml(item.message)}</strong><small>${escapeHtml(formatDate(item.at, { day: 'numeric', month: 'short' }))} · ${escapeHtml(new Date(item.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</small></span>
+      </li>`).join('')
+    : '<li class="settings-history-empty">Your recent syncs will appear here.</li>';
+  refreshIcons();
+}
+
+function renderSettingsAccess() {
+  const connected = Boolean(state.config.token && state.config.owner && state.config.repo);
+  byId('settingsLogin').classList.toggle('hidden', connected);
+  byId('settingsDashboard').classList.toggle('hidden', !connected);
+  populateSettingsForm();
+  byId('connectToken').value = '';
+  if (!connected) {
+    byId('connectRepo').value = state.config.owner && state.config.repo
+      ? `${state.config.owner}/${state.config.repo}`
+      : '';
+  }
+  updateSettingsDashboard();
+  showSettingsTab(state.settingsTab);
+}
+
+function recordSyncEvent(status, message) {
+  const event = { status, message, at: new Date().toISOString() };
+  state.syncHistory.unshift(event);
+  state.syncHistory = state.syncHistory.slice(0, 8);
+  if (status === 'success') state.lastSyncAt = event.at;
+  try {
+    localStorage.setItem(SYNC_HISTORY_KEY, JSON.stringify(state.syncHistory));
+  } catch (error) {
+    console.warn('Could not save sync history:', error);
+  }
+  updateSettingsDashboard();
 }
 
 function setUnsaved(value) {
@@ -221,16 +348,76 @@ function setRecordsAndSave() {
   scheduleAutoSync();
 }
 
-function getGitHubApiUrl() {
-  const { owner, repo, path } = state.config;
+function getGitHubApiUrl(config) {
+  const { owner, repo, path } = config || state.config;
   const cleanPath = path.replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
   return `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${cleanPath}`;
+}
+
+function parseRepositoryInput(value) {
+  const parts = value.trim().split('/');
+  if (parts.length !== 2 || !/^[A-Za-z0-9-]+$/.test(parts[0]) || !/^[A-Za-z0-9._-]+$/.test(parts[1])) {
+    throw new Error('Check the User details and try again.');
+  }
+  return { owner: parts[0], repo: parts[1] };
+}
+
+async function verifyPrivateGitHubRepository(owner, repo, token) {
+  const response = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, {
+    headers: githubHeaders(token)
+  });
+  const repository = await readGitHubResponse(response, 'Could not connect to your account.');
+  if (repository.private !== true) {
+    throw new Error('This account is not private. Please choose a private account to protect your customer records.');
+  }
+  return repository;
+}
+
+async function connectToGitHub(event) {
+  event.preventDefault();
+  const form = byId('connectForm');
+  if (!form.reportValidity()) return;
+  const feedback = byId('connectFeedback');
+  const button = byId('connectSubmitBtn');
+  const token = byId('connectToken').value.trim();
+  const previous = state.config;
+  const previousFileSha = state.fileSha;
+  button.disabled = true;
+  feedback.classList.add('hidden');
+  feedback.textContent = '';
+  setSyncBadge('Connecting…', 'busy');
+  try {
+    const repository = parseRepositoryInput(byId('connectRepo').value);
+    await verifyPrivateGitHubRepository(repository.owner, repository.repo, token);
+    state.config = {
+      ...state.config,
+      ...repository,
+      path: state.config.path || 'data.json',
+      token
+    };
+    state.fileSha = null;
+    saveConfigToStorage();
+    state.settingsTab = 'general';
+    renderSettingsAccess();
+    setSyncBadge('Connected', 'ok');
+    showToast('Your secure account is connected.', 'success');
+    await fetchFromGitHub();
+  } catch (error) {
+    console.error(error);
+    state.config = previous;
+    state.fileSha = previousFileSha;
+    feedback.textContent = error.message;
+    feedback.classList.remove('hidden');
+    setSyncBadge('Connection failed', 'error');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function fetchFromGitHub() {
   if (!state.config.token) {
     setSyncBadge('Local only', 'idle');
-    showToast('Add your GitHub details in Settings to sync across devices.', 'info');
+    showToast('Connect your account in Settings to sync across devices.', 'info');
     navigateTo('settings');
     return;
   }
@@ -254,17 +441,19 @@ async function fetchFromGitHub() {
         setUnsaved(true);
         renderAll();
         setSyncBadge('File not found', 'error');
+        recordSyncEvent('error', 'Your secure data file is missing; on-device records are safe.');
         showToast('No data file exists at this path. Your on-device records are safe; sync to create it.', 'error');
       } else {
         setUnsaved(false);
         renderAll();
         setSyncBadge('Ready to sync', 'idle');
-        showToast('Private repository connected. Sync once to create your data file.');
+        recordSyncEvent('connected', 'Secure storage is ready; the data file has not been created yet.');
+        showToast('Your secure account is connected. Sync once to save your customer data.');
       }
       return;
     }
 
-    const data = await readGitHubResponse(response, 'Could not load data from GitHub');
+    const data = await readGitHubResponse(response, 'Could not load customer data.');
     if (typeof data.content !== 'string') throw new Error('The configured file has no readable content.');
     const decoded = base64ToUtf8(data.content.replace(/\s/g, ''));
     const plainText = await decryptPayload(decoded, state.config.passphrase);
@@ -283,12 +472,14 @@ async function fetchFromGitHub() {
     saveLocalCache();
     setUnsaved(false);
     setSyncBadge(`Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`, 'ok');
+    recordSyncEvent('success', 'Customer data loaded from secure storage.');
     renderAll();
     showToast('Your customer list is up to date.');
   } catch (error) {
     console.error(error);
     setSyncBadge('Sync issue', 'error');
-    showToast(`Could not load from GitHub: ${error.message}`, 'error');
+    recordSyncEvent('error', `Could not load customer data: ${error.message}`);
+    showToast(`Could not load customer data: ${error.message}`, 'error');
   }
 }
 
@@ -306,7 +497,7 @@ function saveToGitHub(options) {
   const automatic = Boolean(options && options.automatic);
   if (!state.config.token) {
     if (automatic) return Promise.resolve();
-    showToast('Connect a private GitHub repository in Settings before syncing.', 'error');
+    showToast('Connect your account in Settings before syncing.', 'error');
     navigateTo('settings');
     return Promise.resolve();
   }
@@ -351,13 +542,14 @@ async function performGitHubSync(automatic) {
       headers: { ...githubHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
-    const result = await readGitHubResponse(response, 'Could not save data to GitHub');
+    const result = await readGitHubResponse(response, 'Could not save customer data.');
     state.fileSha = result.content && result.content.sha ? result.content.sha : state.fileSha;
     const syncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     if (revision === state.revision) {
       setUnsaved(false);
       setSyncBadge(`${automatic ? 'Auto-synced' : 'Synced'} ${syncedAt}`, 'ok');
-      if (!automatic) showToast('Your customer data has been synced to your private repository.', 'success');
+      recordSyncEvent('success', automatic ? 'Customer changes saved automatically.' : 'Customer data saved to secure storage.');
+      if (!automatic) showToast('Your customer data has been saved to secure storage.', 'success');
     } else {
       setUnsaved(true);
       setSyncBadge('Syncing latest…', 'busy');
@@ -366,14 +558,15 @@ async function performGitHubSync(automatic) {
   } catch (error) {
     console.error(error);
     setSyncBadge('Sync failed', 'error');
+    recordSyncEvent('error', `Sync failed: ${error.message}`);
     showToast(`Could not sync: ${error.message}`, 'error');
     state.syncRequested = false;
   }
 }
 
-function githubHeaders() {
+function githubHeaders(token) {
   return {
-    Authorization: `Bearer ${state.config.token}`,
+    Authorization: `Bearer ${token || state.config.token}`,
     Accept: 'application/vnd.github+json',
     'X-GitHub-Api-Version': '2022-11-28'
   };
@@ -384,44 +577,18 @@ async function readGitHubResponse(response, fallback) {
   try {
     body = await response.json();
   } catch (error) {
-    if (response.ok) throw new Error('GitHub returned an unreadable response.');
+    if (response.ok) throw new Error('Could not read the response. Please try again.');
   }
   if (!response.ok) {
-    const detail = body && body.message ? body.message : `${fallback} (HTTP ${response.status})`;
-    throw new Error(detail);
+    if (response.status === 401 || response.status === 404) {
+      throw new Error('Could not verify those details. Check your User and Access token.');
+    }
+    if (response.status === 403) {
+      throw new Error('Access was denied. Check your Access token and try again.');
+    }
+    throw new Error(`${fallback} Please try again.`);
   }
   return body;
-}
-
-async function testGitHubConnection() {
-  const form = byId('settingsForm');
-  if (!form.reportValidity()) return;
-  const previous = state.config;
-  const candidate = configFromForm();
-  if (!candidate.token) {
-    showToast('Enter a GitHub token before testing the connection.', 'error');
-    return;
-  }
-  state.config = candidate;
-  setSyncBadge('Testing…', 'busy');
-  byId('testConnectionBtn').disabled = true;
-  try {
-    const response = await fetch(`${getGitHubApiUrl()}?t=${Date.now()}`, { headers: githubHeaders() });
-    if (response.status === 404) {
-      setSyncBadge('Connected', 'ok');
-      showToast('Connection works. The data file will be created on your first sync.', 'success');
-    } else {
-      await readGitHubResponse(response, 'Connection test failed');
-      setSyncBadge('Connected', 'ok');
-      showToast('GitHub connection is working.', 'success');
-    }
-  } catch (error) {
-    state.config = previous;
-    setSyncBadge('Connection failed', 'error');
-    showToast(`Connection test failed: ${error.message}`, 'error');
-  } finally {
-    byId('testConnectionBtn').disabled = false;
-  }
 }
 
 async function deriveKey(passphrase, salt) {
@@ -1300,6 +1467,7 @@ function renderAll() {
   renderDashboard();
   renderCustomers();
   if (state.activeView === 'analytics') renderAnalytics();
+  updateSettingsDashboard();
   setUnsaved(state.hasUnsaved);
 }
 
@@ -1313,7 +1481,7 @@ function navigateTo(view) {
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
-  if (view === 'settings') populateSettingsForm();
+  if (view === 'settings') renderSettingsAccess();
   if (view === 'analytics') renderAnalytics();
   window.scrollTo({ top: 0, behavior: 'smooth' });
   refreshIcons();
@@ -1404,7 +1572,7 @@ async function executeDelete() {
   closeProfile();
   try {
     setRecordsAndSave();
-    showToast(`${record ? record.name : 'Customer'} removed from this device. Sync to update your private repository.`);
+    showToast(`${record ? record.name : 'Customer'} removed from this device. Sync to update your secure storage.`);
   } catch (error) {
     state.records.push(record);
     renderAll();
@@ -1436,17 +1604,6 @@ function showToast(message, type) {
   showToast.timer = window.setTimeout(() => toast.classList.add('hidden'), 4200);
 }
 
-function configFromForm() {
-  return {
-    owner: byId('cfgOwner').value.trim(),
-    repo: byId('cfgRepo').value.trim(),
-    path: byId('cfgPath').value.trim() || 'data.json',
-    token: byId('cfgToken').value.trim(),
-    passphrase: byId('cfgPassphrase').value,
-    googleClientId: byId('cfgGoogleClientId').value.trim()
-  };
-}
-
 function populateSettingsForm() {
   byId('cfgOwner').value = state.config.owner || '';
   byId('cfgRepo').value = state.config.repo || '';
@@ -1454,6 +1611,204 @@ function populateSettingsForm() {
   byId('cfgToken').value = state.config.token || '';
   byId('cfgPassphrase').value = state.config.passphrase || '';
   byId('cfgGoogleClientId').value = state.config.googleClientId || '';
+}
+
+function showSettingsTab(name) {
+  const selectedTab = document.querySelector(`[data-settings-tab="${name}"]`);
+  if (!selectedTab) return;
+  state.settingsTab = name;
+  document.querySelectorAll('[data-settings-tab]').forEach(tab => {
+    const active = tab === selectedTab;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+  });
+  document.querySelectorAll('[data-settings-panel]').forEach(panel => {
+    const active = panel.dataset.settingsPanel === name;
+    panel.hidden = !active;
+    panel.classList.toggle('active', active);
+  });
+}
+
+function toggleSecretInput(inputId, buttonId) {
+  const input = byId(inputId);
+  const button = byId(buttonId);
+  const visible = input.type === 'password';
+  input.type = visible ? 'text' : 'password';
+  button.setAttribute('aria-label', visible ? 'Hide access token' : 'Show access token');
+  button.setAttribute('aria-pressed', String(visible));
+  button.innerHTML = `<i data-lucide="${visible ? 'eye-off' : 'eye'}"></i>`;
+  refreshIcons();
+}
+
+async function saveRepositorySettings(event) {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  const owner = byId('cfgOwner').value.trim();
+  const repo = byId('cfgRepo').value.trim();
+  const path = byId('cfgPath').value.trim() || 'data.json';
+  if (!owner || !repo || !path) {
+    showToast('Fill in all account details before saving.', 'error');
+    return;
+  }
+  if (!state.config.token) {
+    showToast('Connect your account before changing these settings.', 'error');
+    renderSettingsAccess();
+    return;
+  }
+
+  const previous = state.config;
+  const candidate = { ...previous, owner, repo, path };
+  const changed = owner !== previous.owner || repo !== previous.repo || path !== previous.path;
+  button.disabled = true;
+  try {
+    if (changed) {
+      setSyncBadge('Checking account…', 'busy');
+      await verifyPrivateGitHubRepository(owner, repo, state.config.token);
+    }
+    state.config = candidate;
+    if (changed) state.fileSha = null;
+    saveConfigToStorage();
+    populateSettingsForm();
+    updateSettingsDashboard();
+    showToast(changed ? 'Account updated. Loading your customer data…' : 'Account settings saved.', 'success');
+    if (changed) await fetchFromGitHub();
+  } catch (error) {
+    console.error(error);
+    state.config = previous;
+    setSyncBadge('Connection failed', 'error');
+    populateSettingsForm();
+    showToast(`Could not update your account: ${error.message}`, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function saveSecuritySettings(event) {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  const token = byId('cfgToken').value.trim();
+  const passphrase = byId('cfgPassphrase').value;
+  const previous = state.config;
+  if (!token) {
+    showToast('Enter an access token or use Sign out to disconnect.', 'error');
+    return;
+  }
+
+  button.disabled = true;
+  try {
+    await verifyPrivateGitHubRepository(state.config.owner, state.config.repo, token);
+    state.config = { ...state.config, token, passphrase };
+    saveConfigToStorage();
+    populateSettingsForm();
+    setSyncBadge('Connected', 'ok');
+    showToast('Security settings saved. Checking your account…', 'success');
+    await fetchFromGitHub();
+  } catch (error) {
+    console.error(error);
+    state.config = previous;
+    populateSettingsForm();
+    setSyncBadge('Connection failed', 'error');
+    showToast(`Could not verify access: ${error.message}`, 'error');
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function saveBackupSettings(event) {
+  event.preventDefault();
+  const previous = state.config;
+  state.config = { ...state.config, googleClientId: byId('cfgGoogleClientId').value.trim() };
+  try {
+    saveConfigToStorage();
+    showToast('Google Drive setting saved on this device.', 'success');
+  } catch (error) {
+    console.error(error);
+    state.config = previous;
+    populateSettingsForm();
+    showToast(`Could not save Drive settings: ${error.message}`, 'error');
+  }
+}
+
+async function reconnectRepository() {
+  try {
+    setSyncBadge('Checking account…', 'busy');
+    await verifyPrivateGitHubRepository(state.config.owner, state.config.repo, state.config.token);
+    await fetchFromGitHub();
+  } catch (error) {
+    console.error(error);
+    setSyncBadge('Connection failed', 'error');
+    recordSyncEvent('error', `Reconnect failed: ${error.message}`);
+    showToast(`Could not reconnect to your account: ${error.message}`, 'error');
+  }
+}
+
+function signOutOfGitHub() {
+  if (!window.confirm('Sign out on this device? Your customer records will stay here.')) return;
+  const previous = state.config;
+  const previousFileSha = state.fileSha;
+  state.config = { ...state.config, token: '', passphrase: '', googleClientId: '' };
+  try {
+    saveConfigToStorage();
+    state.fileSha = null;
+    setSyncBadge('Local only', 'idle');
+    renderSettingsAccess();
+    showToast('Signed out. Your on-device customer records are safe.', 'success');
+  } catch (error) {
+    console.error(error);
+    state.config = previous;
+    state.fileSha = previousFileSha;
+    showToast(`Could not sign out: ${error.message}`, 'error');
+  }
+}
+
+function clearAllCredentials() {
+  if (!window.confirm('Clear all account, encryption, and Drive settings from this browser? Your on-device customer records will remain.')) return;
+  const previous = state.config;
+  const previousFileSha = state.fileSha;
+  state.config = { ...state.config, owner: '', repo: '', path: 'data.json', token: '', passphrase: '', googleClientId: '' };
+  try {
+    saveConfigToStorage();
+  } catch (error) {
+    console.error(error);
+    state.config = previous;
+    state.fileSha = previousFileSha;
+    showToast(`Could not clear credentials: ${error.message}`, 'error');
+    return;
+  }
+  state.fileSha = null;
+  state.syncHistory = [];
+  state.lastSyncAt = '';
+  try {
+    localStorage.removeItem(SYNC_HISTORY_KEY);
+  } catch (error) {
+    console.warn('Could not clear sync history:', error);
+  }
+  setSyncBadge('Local only', 'idle');
+  renderSettingsAccess();
+  showToast('Credentials cleared. Your customer records are unchanged.', 'success');
+}
+
+async function restoreBackupFromFile(event) {
+  const input = event.currentTarget;
+  const file = input.files && input.files[0];
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    const imported = Array.isArray(parsed) ? parsed : parsed && Array.isArray(parsed.records) ? parsed.records : null;
+    if (!imported || imported.some(record => !record || typeof record !== 'object' || Array.isArray(record))) {
+      throw new Error('Choose a MedLedger JSON backup containing a customer list.');
+    }
+    if (!window.confirm(`Restore ${imported.length} customers from this backup? This will replace the list on this device.`)) return;
+    state.records = imported.map(normalizeRecord);
+    setRecordsAndSave();
+    showToast(`Restored ${state.records.length} customers from backup.`, 'success');
+  } catch (error) {
+    console.error(error);
+    showToast(`Could not restore backup: ${error.message}`, 'error');
+  } finally {
+    input.value = '';
+  }
 }
 
 function openExportMenu() {
@@ -1603,32 +1958,33 @@ function bindEvents() {
   byId('driveBackupAction').addEventListener('click', backupToGoogleDrive);
   byId('backupJsonAction').addEventListener('click', downloadJson);
   byId('backupCsvAction').addEventListener('click', downloadCsv);
-  byId('testConnectionBtn').addEventListener('click', testGitHubConnection);
-  byId('clearSettingsBtn').addEventListener('click', () => {
-    if (!window.confirm('Remove GitHub and Google credentials from this browser? Your customer list will stay on this device.')) return;
-    state.config.token = '';
-    state.config.passphrase = '';
-    state.config.googleClientId = '';
-    try {
-      saveConfigToStorage();
-      populateSettingsForm();
-      setSyncBadge('Local only', 'idle');
-      showToast('Saved credentials cleared. Your customer list is unchanged.');
-    } catch (error) {
-      showToast(`Could not clear saved credentials: ${error.message}`, 'error');
-    }
-  });
-  byId('settingsForm').addEventListener('submit', event => {
-    event.preventDefault();
-    state.config = configFromForm();
-    try {
-      saveConfigToStorage();
-      showToast('Settings saved on this device.', 'success');
-      if (state.config.token) fetchFromGitHub();
-      else setSyncBadge('Local only', 'idle');
-    } catch (error) {
-      showToast(`Could not save settings: ${error.message}`, 'error');
-    }
+  byId('connectForm').addEventListener('submit', connectToGitHub);
+  byId('toggleConnectToken').addEventListener('click', () => toggleSecretInput('connectToken', 'toggleConnectToken'));
+  byId('toggleSettingsToken').addEventListener('click', () => toggleSecretInput('cfgToken', 'toggleSettingsToken'));
+  byId('settingsForm').addEventListener('submit', saveRepositorySettings);
+  byId('securityForm').addEventListener('submit', saveSecuritySettings);
+  byId('backupSettingsForm').addEventListener('submit', saveBackupSettings);
+  byId('settingsSyncBtn').addEventListener('click', () => saveToGitHub());
+  byId('reconnectRepositoryBtn').addEventListener('click', reconnectRepository);
+  byId('settingsLogoutBtn').addEventListener('click', signOutOfGitHub);
+  byId('clearSettingsBtn').addEventListener('click', clearAllCredentials);
+  byId('restoreBackupBtn').addEventListener('click', () => byId('restoreBackupFile').click());
+  byId('restoreBackupFile').addEventListener('change', restoreBackupFromFile);
+  document.querySelectorAll('[data-settings-tab]').forEach(tab => {
+    tab.addEventListener('click', () => showSettingsTab(tab.dataset.settingsTab));
+    tab.addEventListener('keydown', event => {
+      const tabs = Array.from(document.querySelectorAll('[data-settings-tab]'));
+      const currentIndex = tabs.indexOf(tab);
+      let nextIndex = currentIndex;
+      if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
+      if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+      if (event.key === 'Home') nextIndex = 0;
+      if (event.key === 'End') nextIndex = tabs.length - 1;
+      if (nextIndex === currentIndex) return;
+      event.preventDefault();
+      tabs[nextIndex].focus();
+      showSettingsTab(tabs[nextIndex].dataset.settingsTab);
+    });
   });
 
   byId('searchInput').addEventListener('input', renderCustomers);

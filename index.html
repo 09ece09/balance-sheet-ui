@@ -33,7 +33,7 @@
     <div class="header-actions">
       <span id="syncStatusBadge" class="sync-pill"><span class="sync-dot"></span><span id="syncLabel">Local only</span></span>
       <button id="themeToggle" class="icon-button" type="button" aria-label="Toggle dark mode" title="Toggle theme"><i data-lucide="moon"></i></button>
-      <button id="loadBtn" class="icon-button" type="button" aria-label="Sync from GitHub" title="Sync from GitHub"><i data-lucide="refresh-cw"></i></button>
+      <button id="loadBtn" class="icon-button" type="button" aria-label="Sync customer data" title="Sync customer data"><i data-lucide="refresh-cw"></i></button>
       <div class="menu-wrap">
         <button id="exportMenuBtn" class="icon-button" type="button" aria-label="Backup and export" title="Backup and export"><i data-lucide="hard-drive-download"></i></button>
         <div id="exportDropdown" class="dropdown hidden">
@@ -87,7 +87,7 @@
           <div id="activityFeed" class="activity-feed"></div>
         </section>
       </div>
-      <div class="privacy-note"><i data-lucide="lock-keyhole"></i><span>Your customer records stay in your browser unless you choose to sync them to your private GitHub repository.</span></div>
+      <div class="privacy-note"><i data-lucide="lock-keyhole"></i><span>Your customer records stay in your browser unless you choose to sync them to your secure online account.</span></div>
     </section>
 
     <section class="view" data-view="customers" id="customersView">
@@ -125,21 +125,111 @@
     </section>
 
     <section class="view" data-view="settings" id="settingsView">
-      <div class="view-heading"><div><p class="eyebrow">YOUR DATA, YOUR CHOICE</p><h1>Settings<span class="heading-period">.</span></h1><p class="welcome-subtitle">Connect private storage and choose how to keep a backup.</p></div></div>
-      <div class="settings-grid">
-        <section class="panel settings-panel"><div class="section-heading"><div><p class="eyebrow">PRIVATE CLOUD SYNC</p><h2>GitHub storage</h2></div><span class="section-icon"><i data-lucide="github"></i></span></div>
-          <p class="settings-intro">Your site is static. GitHub stores your encrypted or plain JSON file in a private repository; your access token is kept in this browser only. With a token saved, customer changes automatically sync shortly after you save. You can still use Sync any time.</p>
-          <form id="settingsForm" class="form-grid">
-            <label class="field"><span>GitHub username</span><input id="cfgOwner" type="text" required autocomplete="username" placeholder="your-username"></label>
-            <label class="field"><span>Private repository</span><input id="cfgRepo" type="text" required placeholder="medledger-data"></label>
-            <label class="field field-wide"><span>Data file path</span><input id="cfgPath" type="text" required value="data.json" placeholder="data.json"></label>
-            <label class="field field-wide"><span>GitHub fine-grained token</span><input id="cfgToken" type="password" required autocomplete="off" placeholder="github_pat_…"><small>Grant Contents read/write access to this private repository. Never share this token.</small></label>
-            <label class="field field-wide"><span>Encryption passphrase <small>Optional</small></span><input id="cfgPassphrase" type="password" autocomplete="new-password" placeholder="Encrypt your backup before upload"><small>Keep a safe copy. Without this exact passphrase, encrypted data cannot be recovered.</small></label>
-            <label class="field field-wide"><span>Google Drive client ID <small>Optional</small></span><input id="cfgGoogleClientId" type="text" autocomplete="off" placeholder="123…apps.googleusercontent.com"></label>
-            <div class="settings-actions field-wide"><button id="clearSettingsBtn" class="text-button danger-text" type="button">Clear saved credentials</button><div><button id="testConnectionBtn" class="button button-soft" type="button">Test connection</button><button class="button button-primary" type="submit"><i data-lucide="save"></i> Save settings</button></div></div>
+      <div id="settingsLogin" class="settings-login">
+        <div class="settings-login-copy">
+          <span class="settings-orbit settings-orbit-one"></span><span class="settings-orbit settings-orbit-two"></span>
+          <span class="settings-login-mark"><i data-lucide="shield-check"></i></span>
+          <p class="eyebrow">PRIVATE STORAGE · YOUR CONTROL</p>
+          <h1>Connect secure storage<span class="heading-period">.</span></h1>
+          <p>Connect your account to securely store customer records.</p>
+        </div>
+        <section class="settings-login-card" aria-labelledby="connectStorageTitle">
+          <div class="settings-login-card-heading"><span class="settings-login-icon"><i data-lucide="cloud"></i></span><div><p class="eyebrow">MEDLEDGER PRO</p><h2 id="connectStorageTitle">Secure sign-in</h2></div></div>
+          <form id="connectForm" class="settings-login-form">
+            <label class="settings-login-field" for="connectRepo"><span>User</span><input id="connectRepo" type="text" required autocomplete="off" placeholder="Enter your user details"></label>
+            <label class="settings-login-field" for="connectToken"><span>Access token</span><span class="settings-secret-field"><input id="connectToken" type="password" required autocomplete="off" placeholder="Enter your access token"><button id="toggleConnectToken" class="secret-toggle" type="button" aria-label="Show access token" aria-pressed="false"><i data-lucide="eye"></i></button></span><small>Used only on this device to connect your account.</small></label>
+            <p id="connectFeedback" class="settings-feedback hidden" role="alert"></p>
+            <button id="connectSubmitBtn" class="button button-primary settings-connect-button" type="submit"><i data-lucide="lock-keyhole"></i><span>Connect securely</span></button>
           </form>
+          <p class="settings-login-privacy"><i data-lucide="shield-check"></i><span>Your access token stays in this browser. Customer records remain private in your secure storage.</span></p>
         </section>
-        <section class="panel backup-panel"><div class="section-heading"><div><p class="eyebrow">A COPY FOR PEACE OF MIND</p><h2>Backup & export</h2></div><span class="section-icon"><i data-lucide="archive"></i></span></div>        <p class="settings-intro">Download a copy anytime, or upload a backup to your Google Drive. JSON and Drive backups include transaction history; CSV exports the customer list.</p><div class="backup-actions"><button id="backupJsonAction" class="button button-soft" type="button"><i data-lucide="file-json-2"></i> Download JSON</button><button id="backupCsvAction" class="button button-soft" type="button"><i data-lucide="sheet"></i> Download CSV</button><button id="driveBackupAction" class="button button-soft" type="button"><i data-lucide="cloud-upload"></i> Back up to Drive</button></div><div class="backup-status"><i data-lucide="shield-check"></i><span><strong>Private by design</strong><br>Nothing uploads until you choose Sync or Backup.</span></div></section>
+      </div>
+
+      <div id="settingsDashboard" class="settings-dashboard hidden">
+        <div class="view-heading settings-view-heading"><div><p class="eyebrow">YOUR DATA, YOUR CHOICE</p><h1>Settings<span class="heading-period">.</span></h1><p class="welcome-subtitle">A calm place to manage storage, sync, and backups.</p></div></div>
+        <section class="settings-account-card" aria-label="Connected storage account">
+          <div class="settings-account-top">
+            <div class="settings-account-identity">
+              <span class="settings-account-avatar"><img id="settingsAvatar" alt=""><i data-lucide="cloud"></i></span>
+              <div><p class="settings-account-eyebrow">PRIVATE STORAGE ACCOUNT</p><h2 id="settingsRepoName">Your account</h2><span class="settings-connected-pill"><i data-lucide="circle-check"></i> Connected</span></div>
+            </div>
+            <div id="settingsHealth" class="settings-health is-healthy"><span class="settings-health-pulse"></span><div><small>Connection health</small><strong id="settingsHealthLabel">Healthy</strong></div></div>
+          </div>
+          <div class="settings-account-metrics">
+            <div><span>Last sync</span><strong id="settingsAccountLastSync">Not synced yet</strong></div>
+            <div><span>Customers stored</span><strong id="settingsCustomerCount">0</strong></div>
+            <div><span>Storage type</span><strong>Private online storage</strong></div>
+          </div>
+          <span class="settings-account-glow"></span>
+        </section>
+
+        <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+          <button id="settingsTabGeneral" class="settings-tab active" type="button" role="tab" aria-selected="true" aria-controls="settingsPanelGeneral" data-settings-tab="general"><i data-lucide="sliders-horizontal"></i> General</button>
+          <button id="settingsTabSync" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelSync" data-settings-tab="sync"><i data-lucide="refresh-cw"></i> Sync</button>
+          <button id="settingsTabBackup" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelBackup" data-settings-tab="backup"><i data-lucide="archive"></i> Backup</button>
+          <button id="settingsTabSecurity" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelSecurity" data-settings-tab="security"><i data-lucide="shield"></i> Security</button>
+          <button id="settingsTabAbout" class="settings-tab" type="button" role="tab" aria-selected="false" aria-controls="settingsPanelAbout" data-settings-tab="about"><i data-lucide="info"></i> About</button>
+        </div>
+
+        <section id="settingsPanelGeneral" class="settings-tab-panel active" role="tabpanel" aria-labelledby="settingsTabGeneral" data-settings-panel="general">
+          <div class="settings-panel-heading"><div><p class="eyebrow">YOUR PRIVATE SPACE</p><h2>General</h2><p>Manage where MedLedger keeps your customer records.</p></div><span class="settings-panel-icon"><i data-lucide="layout-dashboard"></i></span></div>
+          <form id="settingsForm" class="settings-surface settings-repository-form">
+            <div class="settings-surface-heading"><span class="settings-surface-icon"><i data-lucide="cloud"></i></span><div><h3>Storage account</h3><p>Manage where your customer data is securely stored.</p></div></div>
+            <div class="settings-form-fields">
+              <label class="field"><span>User</span><input id="cfgOwner" type="text" autocomplete="username" placeholder="Your user name"></label>
+              <label class="field"><span>Storage name</span><input id="cfgRepo" type="text" placeholder="Your storage name"></label>
+              <label class="field settings-field-wide"><span>Data location</span><input id="cfgPath" type="text" value="data.json" placeholder="data.json"></label>
+            </div>
+            <div class="settings-form-footer"><span><i data-lucide="lock-keyhole"></i> Only you can access this storage.</span><button class="button button-primary settings-action-button" type="submit"><i data-lucide="save"></i> Save account</button></div>
+          </form>
+          <div class="settings-general-bottom">
+            <article class="settings-surface settings-storage-card"><span class="settings-surface-icon"><i data-lucide="database"></i></span><div><p class="eyebrow">ON THIS DEVICE</p><h3>Storage overview</h3><p>Your records are cached here for quick, reliable access.</p></div><div class="settings-storage-stats"><span><strong id="settingsLocalCustomerCount">0</strong> customers</span><span><strong id="settingsStorageSize">0 KB</strong> local data</span></div></article>
+            <article class="settings-surface settings-session-card"><span class="settings-surface-icon"><i data-lucide="log-out"></i></span><div><h3>Sign out</h3><p>Disconnect this device. Your customer records saved here stay untouched.</p></div><button id="settingsLogoutBtn" class="button button-soft settings-action-button" type="button">Sign out</button></article>
+          </div>
+        </section>
+
+        <section id="settingsPanelSync" class="settings-tab-panel" role="tabpanel" aria-labelledby="settingsTabSync" data-settings-panel="sync" hidden>
+          <div class="settings-panel-heading"><div><p class="eyebrow">ALWAYS IN STEP</p><h2>Sync</h2><p>Keep your customer records up to date on this device.</p></div><span class="settings-panel-icon"><i data-lucide="refresh-cw"></i></span></div>
+          <div class="settings-sync-hero settings-surface">
+            <div class="settings-sync-orb"><i data-lucide="cloud"></i><span class="settings-sync-orb-check"><i data-lucide="check"></i></span></div>
+            <div class="settings-sync-copy"><p class="eyebrow">YOUR STORAGE</p><h3 id="settingsSyncState">Ready to sync</h3><p id="settingsSyncDescription">Customer changes automatically sync after you save them.</p><div class="settings-sync-progress"><span id="settingsSyncProgressBar"></span></div></div>
+            <button id="settingsSyncBtn" class="button button-primary settings-action-button" type="button"><i data-lucide="refresh-cw"></i> Sync now</button>
+          </div>
+          <div class="settings-sync-summary">
+            <article class="settings-surface"><span class="settings-surface-icon"><i data-lucide="clock-3"></i></span><div><p class="eyebrow">LAST SYNC</p><strong id="settingsLastSync">Not synced yet</strong><small id="settingsLastSyncDate">Your sync time will appear here.</small></div></article>
+            <article class="settings-surface"><span class="settings-surface-icon settings-icon-green"><i data-lucide="zap"></i></span><div><p class="eyebrow">AUTOMATIC SYNC</p><strong id="settingsAutoSyncStatus">On</strong><small>New changes sync shortly after you save.</small></div></article>
+          </div>
+          <section class="settings-surface settings-history-card"><div class="settings-surface-heading"><span class="settings-surface-icon"><i data-lucide="history"></i></span><div><h3>Recent sync activity</h3><p>This history is stored on this device.</p></div></div><ol id="settingsSyncHistory" class="settings-sync-history"></ol></section>
+        </section>
+
+        <section id="settingsPanelBackup" class="settings-tab-panel" role="tabpanel" aria-labelledby="settingsTabBackup" data-settings-panel="backup" hidden>
+          <div class="settings-panel-heading"><div><p class="eyebrow">A LITTLE PEACE OF MIND</p><h2>Backup</h2><p>Download a copy, restore one, or send a backup to Drive.</p></div><span class="settings-panel-icon"><i data-lucide="archive"></i></span></div>
+          <div class="settings-backup-grid">
+            <article class="settings-surface settings-backup-card"><span class="settings-backup-icon backup-blue"><i data-lucide="file-json-2"></i></span><div><h3>Export backup</h3><p>Save customer details and their complete transaction history as a JSON file.</p></div><button id="backupJsonAction" class="button button-soft settings-action-button" type="button">Download JSON</button></article>
+            <article class="settings-surface settings-backup-card"><span class="settings-backup-icon backup-green"><i data-lucide="sheet"></i></span><div><h3>Customer list</h3><p>Download a spreadsheet-friendly CSV of your customers and balances.</p></div><button id="backupCsvAction" class="button button-soft settings-action-button" type="button">Download CSV</button></article>
+            <article class="settings-surface settings-backup-card"><span class="settings-backup-icon backup-aqua"><i data-lucide="cloud-upload"></i></span><div><h3>Google Drive</h3><p>Keep an extra copy in your own Drive account.</p></div><button id="driveBackupAction" class="button button-soft settings-action-button" type="button">Back up to Drive</button></article>
+            <article class="settings-surface settings-backup-card"><span class="settings-backup-icon backup-orange"><i data-lucide="folder-up"></i></span><div><h3>Restore backup</h3><p>Replace this device’s customer list with a MedLedger JSON backup.</p></div><input id="restoreBackupFile" class="visually-hidden" type="file" accept=".json,application/json"><button id="restoreBackupBtn" class="button button-soft settings-action-button" type="button">Choose backup file</button></article>
+          </div>
+          <form id="backupSettingsForm" class="settings-surface settings-drive-settings"><div><p class="eyebrow">OPTIONAL</p><h3>Google Drive connection</h3><p>Add your OAuth client ID to enable Drive backups.</p></div><label class="field"><span>Google Drive client ID</span><input id="cfgGoogleClientId" type="text" autocomplete="off" placeholder="123…apps.googleusercontent.com"></label><button class="button button-soft settings-action-button" type="submit"><i data-lucide="save"></i> Save Drive setting</button></form>
+        </section>
+
+        <section id="settingsPanelSecurity" class="settings-tab-panel" role="tabpanel" aria-labelledby="settingsTabSecurity" data-settings-panel="security" hidden>
+          <div class="settings-panel-heading"><div><p class="eyebrow">PROTECTED BY YOU</p><h2>Security</h2><p>Control the credentials that can access your private data.</p></div><span class="settings-panel-icon"><i data-lucide="shield-check"></i></span></div>
+          <form id="securityForm" class="settings-surface settings-security-form">
+            <div class="settings-surface-heading"><span class="settings-surface-icon"><i data-lucide="key-round"></i></span><div><h3>Access credentials</h3><p>Manage the access token used to keep your customer records private.</p></div></div>
+            <label class="field settings-field-wide"><span>Access token</span><span class="settings-secret-field"><input id="cfgToken" type="password" autocomplete="off" placeholder="Enter your access token"><button id="toggleSettingsToken" class="secret-toggle" type="button" aria-label="Show access token" aria-pressed="false"><i data-lucide="eye"></i></button></span><small>Your token stays in this browser and is never included in a backup.</small></label>
+            <label class="field settings-field-wide"><span>Encryption passphrase <small>Optional</small></span><input id="cfgPassphrase" type="password" autocomplete="new-password" placeholder="Encrypt your customer data"><small>Keep this safe. You need the same passphrase to read encrypted data later.</small></label>
+            <div class="settings-form-footer"><span><i data-lucide="shield"></i> Only saved in this browser.</span><button class="button button-primary settings-action-button" type="submit"><i data-lucide="save"></i> Save security</button></div>
+          </form>
+          <div class="settings-security-actions"><button id="reconnectRepositoryBtn" class="button button-soft settings-action-button" type="button"><i data-lucide="plug-zap"></i> Reconnect secure storage</button></div>
+          <section class="settings-danger-zone"><div><p class="eyebrow">DANGER ZONE</p><h3>Clear saved access</h3><p>Remove account, encryption, and Drive access from this browser. Customer records stored on this device will remain.</p></div><button id="clearSettingsBtn" class="button button-danger settings-action-button" type="button"><i data-lucide="trash-2"></i> Clear access</button></section>
+        </section>
+
+        <section id="settingsPanelAbout" class="settings-tab-panel" role="tabpanel" aria-labelledby="settingsTabAbout" data-settings-panel="about" hidden>
+          <div class="settings-panel-heading"><div><p class="eyebrow">BUILT FOR YOUR EVERYDAY</p><h2>About MedLedger</h2><p>Simple, private customer-balance management for your medical shop.</p></div><span class="settings-panel-icon"><i data-lucide="heart-pulse"></i></span></div>
+          <article class="settings-surface settings-about-card"><span class="settings-about-mark"><i data-lucide="cross"></i></span><div><p class="eyebrow">MEDICAL SHOP · SMART LEDGER</p><h3>MedLedger Pro</h3><p>A browser-first customer ledger. Your records stay on this device and sync only to the secure account you connect.</p></div></article>
+          <div class="settings-about-grid"><article class="settings-surface"><span class="settings-surface-icon"><i data-lucide="hard-drive"></i></span><div><h3>Your data, your choice</h3><p>Customer records are kept in this browser. Sync and backups happen only through the account you choose.</p></div></article><article class="settings-surface"><span class="settings-surface-icon settings-icon-green"><i data-lucide="heart-handshake"></i></span><div><h3>Made for a local shop</h3><p>Designed for quick balance checks, clear payment history, and reliable use on mobile.</p></div></article></div>
+        </section>
       </div>
     </section>
   </main>
