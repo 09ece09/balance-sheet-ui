@@ -751,3 +751,15 @@ body.dark .field > span small, body.dark .field > small { color: #94aab9; }
 @media (prefers-reduced-motion: reduce) {
   .panel, .activity-item, .rank-item, .nav-item, .nav-add { transition: none !important; }
 }
+
+.stat-card.stat-due.is-zero {
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(116,194,255,.38), transparent 49%),
+    linear-gradient(140deg, #347cf0 0%, #2866d8 68%, #2055bd 100%);
+}
+.stat-card.stat-due.has-due {
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(255,255,255,.31), transparent 49%),
+    linear-gradient(140deg, #fb6978 0%, #ef465f 68%, #d93858 100%);
+}
+.stat-due .trend-clear { background: rgba(255,255,255,.2); }

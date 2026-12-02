@@ -762,6 +762,15 @@ function renderDashboard() {
     .filter(transaction => transaction.type === 'payment' && isSameMonth(transaction.createdAt, now))
     .reduce((sum, transaction) => sum + Number(transaction.amount), 0);
 
+  const hasOutstanding = totalDue > 0;
+  const outstandingCard = byId('cardTotalRemaining').closest('.stat-due');
+  outstandingCard.classList.toggle('has-due', hasOutstanding);
+  outstandingCard.classList.toggle('is-zero', !hasOutstanding);
+  byId('outstandingTrend').classList.toggle('trend-warn', hasOutstanding);
+  byId('outstandingTrend').classList.toggle('trend-clear', !hasOutstanding);
+  byId('outstandingTrendIcon').setAttribute('data-lucide', hasOutstanding ? 'trending-up' : 'circle-check');
+  byId('outstandingTrendLabel').textContent = hasOutstanding ? 'To collect' : 'All clear';
+
   animateMetric(byId('cardTotalRemaining'), totalDue, formatCurrency);
   animateMetric(byId('cardCustomerCount'), state.records.length, value => String(Math.round(value)));
   animateMetric(byId('cardDueToday'), dueTodayIds.size, value => String(Math.round(value)));
