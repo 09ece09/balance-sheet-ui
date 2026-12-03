@@ -702,7 +702,7 @@ body.dark .empty-state { border-color: rgba(165,196,211,.2); background: rgba(23
   .visit-concern-chip:focus-visible { outline: 3px solid rgba(37,99,235,.2); outline-offset: 2px; }
   .visit-concern-chip[aria-pressed="true"] { border-color: rgba(37,99,235,.42); color: #1d5dae; background: linear-gradient(145deg, #f3f8ff, #e6f4ff 70%, #e8fbf6); box-shadow: 0 9px 18px rgba(37,99,235,.15), inset 0 1px 0 rgba(255,255,255,.95); transform: perspective(600px) translateY(-2px) translateZ(5px); }
   .visit-concern-chip[aria-pressed="true"]:after { position: absolute; top: 5px; right: 7px; color: #148d71; content: '✓'; font-size: 10px; font-weight: 900; }
-  .visit-concern-emoji { z-index: 1; display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; border: 1px solid rgba(117,157,184,.12); border-radius: 11px; background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(231,242,250,.84)); box-shadow: 0 4px 9px rgba(43,83,115,.09), inset 0 1px 0 white; font-size: 16px; transition: transform .22s ease, box-shadow .22s ease; }
+  .visit-concern-emoji { z-index: 1; display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; border: 1px solid rgba(117,157,184,.12); border-radius: 11px; background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(231,242,250,.84)); box-shadow: 0 4px 9px rgba(43,83,115,.09), inset 0 1px 0 white; font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif; font-size: 18px; line-height: 1; transition: transform .22s ease, box-shadow .22s ease; }
   .visit-concern-chip > span:last-child { z-index: 1; min-width: 0; overflow: hidden; font-size: 9px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
   .visit-concern-chip:hover .visit-concern-emoji, .visit-concern-chip[aria-pressed="true"] .visit-concern-emoji { transform: translateZ(8px) rotate(-4deg) scale(1.05); box-shadow: 0 6px 12px rgba(37,99,160,.13), inset 0 1px 0 white; }
   .visit-concern-other .visit-concern-emoji { color: #3478df; font: 600 19px 'Manrope', sans-serif; }
@@ -782,9 +782,9 @@ body.dark .empty-state { border-color: rgba(165,196,211,.2); background: rgba(23
     .profile-chart-wrap.profile-donut-wrap { height: 132px; }
     .visit-form { grid-template-columns: 1fr; }
     .visit-form .field-wide { grid-column: auto; }
-    .visit-concern-chip { gap: 6px; padding-right: 7px; padding-left: 7px; }
-    .visit-concern-emoji { width: 29px; height: 29px; border-radius: 10px; font-size: 14px; }
-    .visit-concern-chip > span:last-child { font-size: 8px; }
+    .visit-concern-chip { min-height: 72px; flex-direction: column; justify-content: center; gap: 5px; padding: 8px 5px; text-align: center; }
+    .visit-concern-emoji { width: 36px; height: 36px; border-radius: 12px; font-size: 22px; }
+    .visit-concern-chip > span:last-child { width: 100%; overflow: visible; font-size: 9px; line-height: 1.2; text-align: center; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
   }
 @media (max-width: 480px) {
   .brand-copy small { max-width: 122px; }
