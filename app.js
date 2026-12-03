@@ -1793,7 +1793,8 @@ function navigateTo(view) {
 function renderProfile(id) {
   const record = state.records.find(item => item.id === id);
   if (!record) return;
-  const timeline = (record.transactions || []).slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const timeline = (record.transactions || []).filter(isValidTransaction)
+    .slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const activityMarkup = timeline.length
     ? timeline.map(transaction => `<div class="timeline-item"><span class="timeline-dot ${transaction.type}"><i data-lucide="${transaction.type === 'payment' ? 'arrow-down-left' : 'plus'}"></i></span><div class="timeline-copy"><strong>${transaction.type === 'payment' ? 'Payment received' : 'Due added'}${transaction.note ? ` · ${escapeHtml(transaction.note)}` : ''}</strong><small>${escapeHtml(formatDate(transaction.createdAt, { day: 'numeric', month: 'short', year: 'numeric' }))} · ${escapeHtml(relativeDate(transaction.createdAt))}</small></div><span class="timeline-amount ${transaction.type}">${transaction.type === 'payment' ? '−' : '+'}₹${formatCurrency(transaction.amount)}</span></div>`).join('')
     : '<p class="settings-intro">No transactions recorded yet.</p>';
@@ -1802,11 +1803,18 @@ function renderProfile(id) {
       <div class="profile-stats"><div class="profile-stat"><small>Outstanding due</small><strong>₹${formatCurrency(record.remaining)}</strong></div><div class="profile-stat"><small>Account status</small><strong>${statusMarkup(record.status)}</strong></div><div class="profile-stat"><small>Days pending</small><strong>${record.remaining ? `${daysPending(record)} days` : 'All settled'}</strong></div><div class="profile-stat"><small>Total paid</small><strong>₹${formatCurrency(record.paid)}</strong></div></div>
     </div>
     <div class="profile-body"><div class="profile-actions"><button class="button button-soft" type="button" data-action="edit" data-id="${escapeHtml(record.id)}"><i data-lucide="square-pen"></i> Edit</button><button class="button button-danger" type="button" data-action="delete" data-id="${escapeHtml(record.id)}"><i data-lucide="trash-2"></i> Delete</button></div>
-      <div class="timeline-heading">Amount history <span>${timeline.length} ${timeline.length === 1 ? 'entry' : 'entries'}</span></div><div class="profile-chart-slot"></div>
+      <div class="timeline-heading">Due and payments <span>${timeline.length > 10 ? 'Most recent 10' : `${timeline.length} ${timeline.length === 1 ? 'entry' : 'entries'}`}</span></div>
+      <div class="profile-chart-key"><span><i class="due"></i>Due added</span><span><i class="payment"></i>Payment received</span></div>
+      <p class="profile-chart-note">Bars above ₹0 add to the due. Bars below ₹0 are payments received.</p>
+      <div class="profile-chart-slot"></div>
       <div class="timeline-heading">Transaction history <span>${timeline.length} ${timeline.length === 1 ? 'entry' : 'entries'}</span></div><div class="timeline">${activityMarkup}</div>
     </div>`;
-  byId('profileContent').querySelector('.profile-chart-slot')
-    .appendChild(byId('profileChartTemplate').content.cloneNode(true));
+  const chartSlot = byId('profileContent').querySelector('.profile-chart-slot');
+  if (timeline.length) {
+    chartSlot.appendChild(byId('profileChartTemplate').content.cloneNode(true));
+  } else {
+    chartSlot.innerHTML = '<p class="profile-chart-empty">No due or payment entries to chart yet.</p>';
+  }
   byId('profileModal').classList.remove('hidden');
   refreshIcons();
   renderProfileChart(record);
@@ -1815,11 +1823,14 @@ function renderProfile(id) {
 function renderProfileChart(record) {
   if (state.profileChart) state.profileChart.destroy();
   state.profileChart = null;
-  if (typeof Chart === 'undefined') return;
-  const transactions = (record.transactions || []).filter(isValidTransaction)
-    .slice().sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)).slice(-10);
   const chart = byId('profileAmountChart');
   if (!chart) return;
+  if (typeof Chart === 'undefined') {
+    chart.closest('.profile-chart-wrap').innerHTML = '<p class="profile-chart-empty">The graph is unavailable right now. Your transaction list is below.</p>';
+    return;
+  }
+  const transactions = (record.transactions || []).filter(isValidTransaction)
+    .slice().sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)).slice(-10);
   state.profileChart = new Chart(chart.getContext('2d'), {
     type: 'bar',
     data: {
@@ -1840,7 +1851,7 @@ function renderProfileChart(record) {
       },
       scales: {
         x: { grid: { display: false }, border: { display: false }, ticks: { color: chartTextColor(), font: { family: 'DM Sans', size: 9 } } },
-        y: { border: { display: false }, grid: { color: document.body.classList.contains('dark') ? 'rgba(148,163,184,.1)' : 'rgba(148,163,184,.15)' }, ticks: { color: chartTextColor(), font: { family: 'DM Sans', size: 9 }, callback: value => `₹${formatCurrency(Math.abs(value))}` } }
+        y: { border: { display: false }, grid: { color: document.body.classList.contains('dark') ? 'rgba(148,163,184,.1)' : 'rgba(148,163,184,.15)' }, ticks: { color: chartTextColor(), font: { family: 'DM Sans', size: 9 }, callback: value => `${value < 0 ? '−' : ''}₹${formatCurrency(Math.abs(value))}` } }
       }
     }
   });
