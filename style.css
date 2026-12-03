@@ -1343,13 +1343,15 @@ body.dark .directory-select { border-color: var(--line); background: var(--surfa
   justify-content: center;
   gap: clamp(32px, 7vw, 100px);
   overflow: hidden;
+  perspective: 1500px;
   padding: clamp(30px, 6vw, 76px);
-  border: 1px solid rgba(255,255,255,.78);
+  border: 1px solid rgba(255,255,255,.84);
   border-radius: 34px;
   background:
-    radial-gradient(ellipse at 2% 5%, rgba(86,177,255,.2), transparent 38%),
-    radial-gradient(ellipse at 100% 100%, rgba(55,211,182,.18), transparent 42%),
-    linear-gradient(135deg, rgba(237,248,255,.72), rgba(241,252,249,.7));
+    radial-gradient(ellipse at 4% 5%, rgba(86,177,255,.28), transparent 38%),
+    radial-gradient(ellipse at 100% 100%, rgba(55,211,182,.24), transparent 42%),
+    linear-gradient(135deg, rgba(226,243,255,.82), rgba(232,250,247,.82));
+  box-shadow: 0 30px 90px rgba(37,89,132,.12), inset 0 1px 0 rgba(255,255,255,.95);
 }
 .settings-login:before, .settings-login:after {
   position: absolute;
@@ -1361,7 +1363,7 @@ body.dark .directory-select { border-color: var(--line); background: var(--surfa
 }
 .settings-login:before { top: -190px; right: 12%; width: 390px; height: 390px; box-shadow: 0 0 0 38px rgba(255,255,255,.13), 0 0 0 78px rgba(67,160,197,.035); }
 .settings-login:after { bottom: -240px; left: 18%; width: 420px; height: 420px; box-shadow: 0 0 0 42px rgba(255,255,255,.14); }
-.settings-login-copy { position: relative; max-width: 470px; }
+.settings-login-copy { position: relative; max-width: 470px; transform: translateZ(24px); }
 .settings-login-mark {
   display: grid;
   width: 58px;
@@ -1372,29 +1374,33 @@ body.dark .directory-select { border-color: var(--line); background: var(--surfa
   border-radius: 20px;
   color: #fff;
   background: linear-gradient(145deg, #3888f8, #2357d1 72%, #17aebc);
-  box-shadow: 0 16px 34px rgba(37,99,235,.24), inset 0 1px 1px rgba(255,255,255,.55);
-  transform: perspective(500px) rotateY(-9deg) rotateX(5deg);
+  box-shadow: 0 20px 34px rgba(37,99,235,.3), 0 7px 0 rgba(27,76,176,.16), inset 0 1px 1px rgba(255,255,255,.65);
+  transform: perspective(700px) rotateY(-12deg) rotateX(8deg) translateZ(30px);
 }
 .settings-login-mark svg { width: 27px; height: 27px; stroke-width: 1.8; }
-.settings-login-copy .eyebrow { color: #4381a1; }
-.settings-login-copy h1 { max-width: 470px; margin: 11px 0 14px; color: #172f46; font: 800 clamp(34px,4.6vw,55px)/1.04 'Manrope',sans-serif; letter-spacing: -2.4px; }
-.settings-login-copy > p:last-child { max-width: 390px; margin: 0; color: #687f93; font-size: 15px; line-height: 1.75; }
+.settings-login-copy .eyebrow { margin: 0 0 12px; color: #4381a1; }
+.settings-login-copy h1 { max-width: 470px; margin: 0; color: #172f46; font: 800 clamp(34px,4.6vw,55px)/1.04 'Manrope',sans-serif; letter-spacing: -2.4px; }
 .settings-orbit { position: absolute; z-index: -1; width: 210px; height: 210px; border-radius: 50%; filter: blur(40px); opacity: .46; pointer-events: none; animation: settings-orbit-drift 9s ease-in-out infinite alternate; }
 .settings-orbit-one { top: -50px; left: -60px; background: rgba(75,158,246,.24); }
 .settings-orbit-two { right: -85px; bottom: -120px; background: rgba(30,194,163,.22); animation-delay: -4s; }
 .settings-login-card {
   position: relative;
+  isolation: isolate;
+  transform-style: preserve-3d;
   padding: clamp(24px,4vw,36px);
-  border: 1px solid rgba(255,255,255,.91);
+  border: 1px solid rgba(255,255,255,.96);
   border-radius: 29px;
-  background: linear-gradient(145deg, rgba(255,255,255,.94), rgba(249,253,255,.83));
-  box-shadow: 0 28px 75px rgba(35,81,120,.14), 0 7px 20px rgba(50,91,129,.06), inset 0 1px 0 #fff;
+  background: linear-gradient(145deg, rgba(255,255,255,.97), rgba(244,251,255,.88));
+  box-shadow: 0 32px 76px rgba(35,81,120,.2), 0 9px 22px rgba(50,91,129,.09), inset 0 1px 0 #fff;
   backdrop-filter: blur(24px);
-  transform: perspective(1200px) rotateY(-2deg);
+  transform: perspective(1300px) rotateY(-5deg) rotateX(2deg) translateZ(12px);
   transition: transform .35s ease, box-shadow .35s ease;
 }
-.settings-login-card:hover { box-shadow: 0 34px 86px rgba(35,81,120,.17), 0 9px 23px rgba(50,91,129,.08), inset 0 1px 0 #fff; transform: perspective(1200px) rotateY(0) translateY(-3px); }
-.settings-login-card-heading { display: flex; align-items: center; gap: 14px; margin-bottom: 27px; }
+.settings-login-card:before { position: absolute; z-index: -1; inset: 12px -10px -12px 10px; border: 1px solid rgba(255,255,255,.72); border-radius: inherit; background: linear-gradient(145deg,rgba(69,143,214,.22),rgba(44,190,170,.15)); box-shadow: 0 24px 44px rgba(36,89,132,.14); content: ""; transform: translateZ(-28px); }
+.settings-login-card:after { position: absolute; z-index: 0; inset: 0; border-radius: inherit; background: linear-gradient(145deg,rgba(255,255,255,.58),transparent 42%,rgba(63,143,197,.035)); content: ""; pointer-events: none; }
+.settings-login-card > * { position: relative; z-index: 1; transform: translateZ(16px); }
+.settings-login-card:hover { box-shadow: 0 40px 92px rgba(35,81,120,.23), 0 12px 28px rgba(50,91,129,.1), inset 0 1px 0 #fff; transform: perspective(1300px) rotateY(0) rotateX(0) translateY(-5px) translateZ(18px); }
+.settings-login-card-heading { display: flex; align-items: center; gap: 14px; margin-bottom: 25px; }
 .settings-login-icon, .settings-surface-icon, .settings-panel-icon {
   display: grid;
   flex: 0 0 auto;
@@ -1405,12 +1411,12 @@ body.dark .directory-select { border-color: var(--line); background: var(--surfa
   border-radius: 15px;
   color: #2d71e7;
   background: linear-gradient(145deg, #eff6ff, #e7f4fb);
-  box-shadow: 0 5px 13px rgba(37,99,235,.06), inset 0 1px 0 #fff;
+  box-shadow: 0 9px 17px rgba(37,99,235,.14), 0 3px 0 rgba(37,99,235,.08), inset 0 1px 0 #fff;
+  transform: perspective(400px) rotateY(-10deg) translateZ(20px);
 }
 .settings-login-icon svg, .settings-surface-icon svg, .settings-panel-icon svg { width: 20px; height: 20px; }
-.settings-login-card-heading .eyebrow { margin: 0 0 3px; color: #8294a8; font-size: 9px; }
 .settings-login-card-heading h2 { margin: 0; color: #1b3045; font: 800 24px/1.2 'Manrope',sans-serif; letter-spacing: -.7px; }
-.settings-login-form { display: grid; gap: 19px; }
+.settings-login-form { display: grid; gap: 21px; transform: translateZ(14px); }
 .settings-login-field { display: grid; gap: 8px; color: #334b60; font-size: 12px; font-weight: 750; }
 .settings-login-field > span:first-child { margin-bottom: 1px; }
 .settings-login-field > input, .settings-secret-field input {
@@ -1423,25 +1429,23 @@ body.dark .directory-select { border-color: var(--line); background: var(--surfa
   outline: 0;
   color: #21394f;
   background: rgba(255,255,255,.93);
-  box-shadow: inset 0 2px 6px rgba(27,74,103,.025);
+  box-shadow: 0 8px 18px rgba(31,76,112,.07), inset 0 2px 6px rgba(27,74,103,.035), inset 0 1px 0 #fff;
   font-size: 13px;
   font-weight: 550;
-  transition: border-color .2s, box-shadow .2s, background .2s;
+  transition: border-color .2s, box-shadow .2s, background .2s, transform .2s;
 }
-.settings-login-field > input:focus, .settings-secret-field input:focus { border-color: rgba(37,99,235,.56); box-shadow: 0 0 0 4px rgba(37,99,235,.1); }
+.settings-login-field > input:focus, .settings-secret-field input:focus { border-color: rgba(37,99,235,.56); box-shadow: 0 10px 22px rgba(37,99,235,.1), 0 0 0 4px rgba(37,99,235,.1), inset 0 1px 0 #fff; transform: translateY(-1px); }
 .settings-login-field input::placeholder { color: #a4b3c1; }
-.settings-login-field small { color: #8797a6; font-size: 10px; font-weight: 500; line-height: 1.55; }
 .settings-secret-field { position: relative; display: flex; min-width: 0; }
 .settings-secret-field input { padding-right: 55px; }
 .secret-toggle { position: absolute; top: 2px; right: 4px; display: grid; width: 48px; height: 48px; place-items: center; border: 0; border-radius: 11px; color: #778ba0; background: transparent; transition: color .2s, background .2s; }
 .secret-toggle:hover { color: var(--brand); background: rgba(37,99,235,.07); }
 .secret-toggle svg { width: 18px; height: 18px; }
-.settings-connect-button { width: 100%; min-height: 54px; margin-top: 2px; border-radius: 15px; background: linear-gradient(110deg, #2e79ee, #2255ce 70%, #167aaf); box-shadow: 0 13px 25px rgba(37,99,235,.22), inset 0 1px 0 rgba(255,255,255,.28); }
-.settings-connect-button:hover { box-shadow: 0 17px 30px rgba(37,99,235,.28), inset 0 1px 0 rgba(255,255,255,.32); }
+.settings-connect-button { width: 100%; min-height: 56px; margin-top: 2px; border: 1px solid rgba(255,255,255,.28); border-radius: 15px; background: linear-gradient(110deg, #3988ff, #2255ce 68%, #167aaf); box-shadow: 0 15px 25px rgba(37,99,235,.29), 0 5px 0 rgba(24,70,169,.16), inset 0 1px 0 rgba(255,255,255,.38); transform: translateZ(20px); transition: transform .2s, box-shadow .2s, filter .2s; }
+.settings-connect-button:hover { box-shadow: 0 19px 31px rgba(37,99,235,.34), 0 6px 0 rgba(24,70,169,.17), inset 0 1px 0 rgba(255,255,255,.42); filter: saturate(1.08); transform: translateY(-2px) translateZ(22px); }
+.settings-connect-button:active { box-shadow: 0 7px 14px rgba(37,99,235,.22), 0 1px 0 rgba(24,70,169,.2), inset 0 1px 0 rgba(255,255,255,.3); transform: translateY(3px) translateZ(12px); }
 .settings-connect-button:disabled { cursor: progress; opacity: .75; }
 .settings-feedback { margin: -5px 0 0; padding: 11px 12px; border: 1px solid rgba(239,68,68,.13); border-radius: 12px; color: #b93e4c; background: rgba(255,239,241,.8); font-size: 11px; line-height: 1.55; }
-.settings-login-privacy { display: flex; align-items: flex-start; gap: 8px; margin: 20px 0 0; padding-top: 17px; border-top: 1px solid rgba(113,151,177,.13); color: #8193a3; font-size: 10px; line-height: 1.6; }
-.settings-login-privacy svg { width: 15px; height: 15px; flex: 0 0 auto; color: #10a77e; }
 
 .settings-dashboard { display: grid; gap: 22px; }
 .settings-dashboard[hidden], .settings-tab-panel[hidden] { display: none !important; }
@@ -1603,12 +1607,11 @@ body.dark .directory-select { border-color: var(--line); background: var(--surfa
 
 body.dark .settings-login { border-color: rgba(153,190,211,.13); background: radial-gradient(ellipse at 2% 5%,rgba(39,112,181,.18),transparent 38%),radial-gradient(ellipse at 100% 100%,rgba(32,144,128,.15),transparent 42%),linear-gradient(135deg,rgba(17,42,61,.86),rgba(18,47,54,.78)); }
 body.dark .settings-login-copy h1, body.dark .settings-login-card-heading h2 { color: #e7f1f7; }
-body.dark .settings-login-copy > p:last-child, body.dark .settings-login-field small { color: #9bb1c1; }
 body.dark .settings-login-copy .eyebrow { color: #8db9c9; }
 body.dark .settings-login-card { border-color: rgba(165,196,211,.16); background: linear-gradient(145deg,rgba(23,42,59,.97),rgba(19,40,56,.91)); }
+body.dark .settings-login-card:before { border-color: rgba(165,196,211,.16); background: linear-gradient(145deg,rgba(46,102,151,.42),rgba(29,116,107,.32)); }
 body.dark .settings-login-field { color: #d2e0e9; }
 body.dark .settings-login-field > input, body.dark .settings-secret-field input { border-color: rgba(165,196,211,.17); color: var(--ink); background: #172a3b; }
-body.dark .settings-login-privacy { border-color: var(--line); color: #9bb1c1; }
 body.dark .settings-tab { border-color: rgba(165,196,211,.12); color: #adc1ce; background: rgba(23,42,59,.74); }
 body.dark .settings-tab.active { color: #fff; background: linear-gradient(120deg,#347bf0,#2563d6); }
 body.dark .settings-surface { border-color: rgba(165,196,211,.12); background: linear-gradient(145deg,rgba(23,42,59,.87),rgba(19,39,54,.82)); }
@@ -1629,9 +1632,9 @@ body.dark .storage-target-notice strong { color: #e4edf4; }
   .settings-login-copy { max-width: 600px; }
   .settings-login-mark { width: 49px; height: 49px; margin-bottom: 17px; border-radius: 16px; }
   .settings-login-copy h1 { max-width: 540px; margin-top: 7px; font-size: clamp(30px,8vw,42px); letter-spacing: -1.6px; }
-  .settings-login-copy > p:last-child { font-size: 12px; }
-  .settings-login-card { width: 100%; max-width: 560px; justify-self: center; transform: none; }
-  .settings-login-card:hover { transform: translateY(-2px); }
+  .settings-login-copy .eyebrow { font-size: 9px; }
+  .settings-login-card { width: 100%; max-width: 560px; justify-self: center; transform: perspective(1100px) rotateX(1deg); }
+  .settings-login-card:hover { transform: perspective(1100px) rotateX(0) translateY(-2px); }
   .settings-account-card { border-radius: 23px; }
   .settings-account-top { align-items: flex-start; }
   .settings-account-metrics { gap: 7px; margin-top: 19px; padding-top: 15px; }

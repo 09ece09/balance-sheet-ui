@@ -148,19 +148,17 @@
         <div class="settings-login-copy">
           <span class="settings-orbit settings-orbit-one"></span><span class="settings-orbit settings-orbit-two"></span>
           <span class="settings-login-mark"><i data-lucide="shield-check"></i></span>
-          <p class="eyebrow">PRIVATE STORAGE · YOUR CONTROL</p>
-          <h1>Connect secure storage<span class="heading-period">.</span></h1>
-          <p>Create a private GitHub repository named <strong>balance-sheet-data</strong>. Customer changes will sync there after you connect.</p>
+          <p class="eyebrow">MEDLEDGER PRO</p>
+          <h1>Welcome back<span class="heading-period">.</span></h1>
         </div>
         <section class="settings-login-card" aria-labelledby="connectStorageTitle">
-          <div class="settings-login-card-heading"><span class="settings-login-icon"><i data-lucide="cloud"></i></span><div><p class="eyebrow">MEDLEDGER PRO</p><h2 id="connectStorageTitle">Secure sign-in</h2></div></div>
+          <div class="settings-login-card-heading"><span class="settings-login-icon"><i data-lucide="lock-keyhole"></i></span><div><h2 id="connectStorageTitle">Secure sign-in</h2></div></div>
           <form id="connectForm" class="settings-login-form">
-            <label class="settings-login-field" for="connectRepo"><span>GitHub username/repository</span><input id="connectRepo" type="text" required autocomplete="off" placeholder="your-username/balance-sheet-data"><small>Use the private repository named balance-sheet-data.</small></label>
-            <label class="settings-login-field" for="connectToken"><span>Personal access token</span><span class="settings-secret-field"><input id="connectToken" type="password" required autocomplete="off" placeholder="Enter your GitHub token"><button id="toggleConnectToken" class="secret-toggle" type="button" aria-label="Show access token" aria-pressed="false"><i data-lucide="eye"></i></button></span><small>Give it access only to this repository, with Contents read/write permission.</small></label>
+            <label class="settings-login-field" for="connectUser"><span>User</span><input id="connectUser" type="text" required autocomplete="username"></label>
+            <label class="settings-login-field" for="connectToken"><span>Token</span><span class="settings-secret-field"><input id="connectToken" type="password" required autocomplete="off"><button id="toggleConnectToken" class="secret-toggle" type="button" aria-label="Show token" aria-pressed="false"><i data-lucide="eye"></i></button></span></label>
             <p id="connectFeedback" class="settings-feedback hidden" role="alert"></p>
-            <button id="connectSubmitBtn" class="button button-primary settings-connect-button" type="submit"><i data-lucide="lock-keyhole"></i><span>Connect securely</span></button>
+            <button id="connectSubmitBtn" class="button button-primary settings-connect-button" type="submit"><i data-lucide="arrow-right"></i><span>Continue</span></button>
           </form>
-          <p class="settings-login-privacy"><i data-lucide="shield-check"></i><span>Your token stays in this browser. To use the same records elsewhere, connect this same private repository on each device.</span></p>
         </section>
       </div>
 

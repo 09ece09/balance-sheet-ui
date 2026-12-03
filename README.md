@@ -12,9 +12,9 @@ After a GitHub Pages deployment finishes, MedLedger checks the published page, C
 
 1. In GitHub, create a **private** repository named `balance-sheet-data`.
 2. Create a fine-grained personal access token limited to that repository, with **Contents: read and write** permission.
-3. In MedLedger Pro, open **Settings** and connect using `your-github-username/balance-sheet-data` and the token. The app verifies that the repository is private.
+3. In MedLedger Pro, open **Settings** and enter your GitHub username and token. The app uses `balance-sheet-data` and verifies that the repository is private.
 4. The data file is `data.json`. New customers, edits, payments, due entries, and deletions automatically sync shortly after saving. Use **Sync now** once to upload existing on-device records to an empty repository.
-5. On each phone or computer, open the deployed app and connect to the **same private repository** using a token with access to it. The app loads the shared records on startup. If encryption is enabled, use the same passphrase on each device.
+5. On each phone or computer, open the deployed app and enter the same username and a token with access to that repository. The app loads the shared records on startup. If encryption is enabled, use the same passphrase on each device.
 
 The token and encryption passphrase are stored in each browser's local storage. This is a static client-side app, not a secret-management service: use a dedicated, least-privilege token, do not use a shared/public device, and revoke the token if a device is lost or access should end. Never put the token in source code or share it in chat. The customer-data repository must remain private. Until a device is connected, its changes remain only on that device.
 

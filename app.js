@@ -414,9 +414,7 @@ function renderSettingsAccess() {
   populateSettingsForm();
   byId('connectToken').value = '';
   if (!connected) {
-    byId('connectRepo').value = state.config.owner
-      ? `${state.config.owner}/${DEFAULT_DATA_REPOSITORY}`
-      : '';
+    byId('connectUser').value = state.config.owner || '';
   }
   updateSettingsDashboard();
   showSettingsTab(state.settingsTab);
@@ -461,11 +459,11 @@ function getGitHubApiUrl(config) {
 }
 
 function parseRepositoryInput(value) {
-  const parts = value.trim().split('/');
-  if (parts.length !== 2 || !/^[A-Za-z0-9-]+$/.test(parts[0]) || !/^[A-Za-z0-9._-]+$/.test(parts[1])) {
+  const owner = value.trim();
+  if (!/^[A-Za-z0-9-]+$/.test(owner)) {
     throw new Error('Check the User details and try again.');
   }
-  return { owner: parts[0], repo: parts[1] };
+  return { owner, repo: DEFAULT_DATA_REPOSITORY };
 }
 
 async function verifyPrivateGitHubRepository(owner, repo, token) {
@@ -493,7 +491,7 @@ async function connectToGitHub(event) {
   feedback.textContent = '';
   setSyncBadge('Connecting…', 'busy');
   try {
-    const repository = parseRepositoryInput(byId('connectRepo').value);
+    const repository = parseRepositoryInput(byId('connectUser').value);
     await verifyPrivateGitHubRepository(repository.owner, repository.repo, token);
     state.config = {
       ...state.config,
@@ -2391,7 +2389,8 @@ function toggleSecretInput(inputId, buttonId) {
   const button = byId(buttonId);
   const visible = input.type === 'password';
   input.type = visible ? 'text' : 'password';
-  button.setAttribute('aria-label', visible ? 'Hide access token' : 'Show access token');
+  const fieldLabel = inputId === 'connectToken' ? 'token' : 'access token';
+  button.setAttribute('aria-label', `${visible ? 'Hide' : 'Show'} ${fieldLabel}`);
   button.setAttribute('aria-pressed', String(visible));
   button.innerHTML = `<i data-lucide="${visible ? 'eye-off' : 'eye'}"></i>`;
   refreshIcons();
