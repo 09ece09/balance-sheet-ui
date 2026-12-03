@@ -778,11 +778,13 @@ body.dark .field > span small, body.dark .field > small { color: #94aab9; }
 .directory-select select { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font: 700 10px 'DM Sans',sans-serif; cursor: pointer; }
 .directory-select:focus-within { border-color: rgba(37,99,235,.4); box-shadow: var(--focus-ring); }
 .stat-insight-backdrop { z-index: 75; align-items: center; padding: 24px; }
-.stat-insight-card { display: flex; width: min(1050px,100%); height: min(900px,calc(100vh - 48px)); height: min(900px,calc(100dvh - 48px)); flex-direction: column; overflow: hidden; padding: 0; border: 1px solid rgba(255,255,255,.78); border-radius: 28px; background: var(--page); box-shadow: 0 36px 100px rgba(13,36,60,.32),inset 0 1px 0 rgba(255,255,255,.82); animation: insight-enter .36s cubic-bezier(.2,.8,.2,1) both; }
+.stat-insight-card { display: flex; width: min(1050px,100%); height: min(900px,calc(100vh - 48px)); height: min(900px,calc(100dvh - 48px)); flex-direction: column; overflow: hidden; padding: 0; border: 1px solid rgba(255,255,255,.78); border-radius: 28px; background: var(--page); box-shadow: 0 36px 100px rgba(13,36,60,.32),inset 0 1px 0 rgba(255,255,255,.82); animation: insight-enter .18s cubic-bezier(.2,.8,.2,1) both; }
 .stat-insight-header { position: relative; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding: 23px 27px 19px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.66); backdrop-filter: blur(20px); }
 .stat-insight-header h2 { margin: 5px 0 4px; color: var(--ink); font: 800 clamp(21px,3vw,27px)/1.15 'Manrope',sans-serif; letter-spacing: -.8px; }
 .insight-subtitle { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .stat-insight-content { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; padding: 21px 26px 26px; scrollbar-color: rgba(111,145,166,.35) transparent; scrollbar-width: thin; }
+.insight-loading { display: flex; min-height: 200px; align-items: center; justify-content: center; gap: 11px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.insight-loading-spinner { width: 19px; height: 19px; border: 2px solid rgba(37,99,235,.16); border-top-color: var(--brand); border-radius: 50%; animation: insight-spin .65s linear infinite; }
 .insight-summary-row { display: flex; align-items: stretch; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
 .insight-total-card { display: grid; gap: 4px; min-width: 210px; padding: 15px 18px; border: 1px solid rgba(255,255,255,.9); border-radius: 17px; background: linear-gradient(135deg,#fff1f2,#fff 75%); box-shadow: 0 8px 20px rgba(200,68,85,.06),inset 0 1px 0 #fff; }
 .insight-total-card span, .insight-total-card small { color: #9a7c84; font-size: 10px; }
@@ -865,6 +867,7 @@ body.dark .activity-insight-item { box-shadow: 0 4px 13px rgba(0,0,0,.1); }
 body.dark .directory-select { border-color: var(--line); background: var(--surface-solid); }
 
 @keyframes card-ripple { to { opacity: 0; transform: translate(-50%,-50%) scale(14); } }
+@keyframes insight-spin { to { transform: rotate(360deg); } }
 @keyframes insight-enter { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes insight-row-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -906,7 +909,7 @@ body.dark .directory-select { border-color: var(--line); background: var(--surfa
   .insight-customer-row .pending-badge { font-size: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .stat-insight-card, .activity-insight-item, .card-ripple { animation: none !important; }
+  .stat-insight-card, .activity-insight-item, .card-ripple, .insight-loading-spinner { animation: none !important; }
 }
 
 .stat-card.stat-due.is-zero {

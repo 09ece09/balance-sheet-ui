@@ -32,6 +32,7 @@ const state = {
   profileChart: null,
   insightCharts: [],
   activeInsightTrigger: null,
+  insightRenderFrame: null,
   syncStatus: 'idle',
   syncHistory: [],
   lastSyncAt: '',
@@ -1061,36 +1062,18 @@ function sendReminder(id) {
 }
 
 function activateStatCard(card) {
-  if (card.dataset.transitioning) return;
   const insight = card.dataset.statInsight;
-  const open = () => {
-    if (insight === 'customers') {
-      state.currentFilter = 'ALL';
-      state.customerSort = 'due';
-      state.villageFilter = '';
-      byId('searchInput').value = '';
-      byId('customerSortSelect').value = state.customerSort;
-      renderCustomers();
-      navigateTo('customers');
-      return;
-    }
-    openStatInsight(insight, card);
-  };
-
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof card.animate !== 'function') {
-    open();
+  if (insight === 'customers') {
+    state.currentFilter = 'ALL';
+    state.customerSort = 'due';
+    state.villageFilter = '';
+    byId('searchInput').value = '';
+    byId('customerSortSelect').value = state.customerSort;
+    renderCustomers();
+    navigateTo('customers');
     return;
   }
-  card.dataset.transitioning = 'true';
-  const animation = card.animate([
-    { transform: 'perspective(1100px) rotateY(0deg) scale(1)', opacity: 1 },
-    { transform: 'perspective(1100px) rotateY(78deg) scale(.93)', opacity: .76, offset: .48 },
-    { transform: 'perspective(1100px) rotateY(0deg) scale(1)', opacity: 1 }
-  ], { duration: 420, easing: 'cubic-bezier(.22,.7,.25,1)' });
-  animation.onfinish = () => {
-    delete card.dataset.transitioning;
-    open();
-  };
+  openStatInsight(insight, card);
 }
 
 function openStatInsight(kind, trigger) {
@@ -1119,24 +1102,42 @@ function openStatInsight(kind, trigger) {
   const view = views[kind];
   if (!view) return;
 
+  cancelInsightRender();
   destroyInsightCharts();
   state.activeInsightTrigger = trigger;
   byId('statInsightEyebrow').textContent = view.eyebrow;
   byId('statInsightTitle').textContent = view.title;
   byId('statInsightSubtitle').textContent = view.subtitle;
-  content.innerHTML = view.markup();
+  content.innerHTML = '<div class="insight-loading" role="status"><span class="insight-loading-spinner"></span><span>Opening your details…</span></div>';
   modal.classList.remove('hidden');
   document.body.classList.add('insight-open');
   refreshIcons();
-  window.requestAnimationFrame(() => {
-    if (!modal.classList.contains('hidden')) renderInsightCharts(kind);
+  state.insightRenderFrame = window.requestAnimationFrame(() => {
+    state.insightRenderFrame = window.requestAnimationFrame(() => {
+      state.insightRenderFrame = null;
+      if (modal.classList.contains('hidden')) return;
+      content.innerHTML = view.markup();
+      refreshIcons();
+      state.insightRenderFrame = window.requestAnimationFrame(() => {
+        state.insightRenderFrame = null;
+        if (!modal.classList.contains('hidden')) renderInsightCharts(kind);
+      });
+    });
   });
   byId('closeStatInsightBtn').focus({ preventScroll: true });
+}
+
+function cancelInsightRender() {
+  if (state.insightRenderFrame !== null) {
+    window.cancelAnimationFrame(state.insightRenderFrame);
+    state.insightRenderFrame = null;
+  }
 }
 
 function closeStatInsight() {
   const modal = byId('statInsightModal');
   if (modal.classList.contains('hidden')) return;
+  cancelInsightRender();
   modal.classList.add('hidden');
   document.body.classList.remove('insight-open');
   destroyInsightCharts();
