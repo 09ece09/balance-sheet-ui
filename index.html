@@ -364,6 +364,11 @@
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <aside id="appUpdateNotice" class="app-update-notice hidden" role="status" aria-live="polite">
+    <span><i data-lucide="refresh-cw"></i> A new MedLedger version is ready.</span>
+    <button id="applyAppUpdate" type="button">Refresh now</button>
+    <button id="dismissAppUpdate" type="button" aria-label="Dismiss update notice"><i data-lucide="x"></i></button>
+  </aside>
 
   <script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>

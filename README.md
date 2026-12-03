@@ -6,6 +6,8 @@ A mobile-first, browser-only medical shop due manager. The site is static and ca
 
 Open `index.html` in a modern browser, or publish this folder with GitHub Pages. Tailwind, Lucide, Chart.js, and Google Identity Services are loaded from their CDNs, so those optional UI/backup features need an internet connection.
 
+After a GitHub Pages deployment finishes, MedLedger checks the published page, CSS, and JavaScript from the site whenever it loads, while keeping the last working version available offline. This update check uses a service worker on HTTPS sites; opening `index.html` directly as a local file does not support it. If an update is found while the app is already open, use the **Refresh now** notice to load it. The first deployment of the service worker may need one extra reload.
+
 ## Optional private GitHub sync
 
 1. Create a **private** GitHub repository for your data.

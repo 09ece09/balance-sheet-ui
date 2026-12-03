@@ -53,6 +53,7 @@ const defaultVillages = [
 document.addEventListener('DOMContentLoaded', initialize);
 
 function initialize() {
+  registerAppServiceWorker();
   loadConfigFromStorage();
   loadLocalCache();
   loadSyncHistory();
@@ -67,6 +68,40 @@ function initialize() {
     setSyncBadge('Local only', 'idle');
   }
   if (window.lucide) window.lucide.createIcons();
+}
+
+function registerAppServiceWorker() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext || location.protocol === 'file:') return;
+
+  let hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) {
+      hadController = true;
+      window.location.reload();
+      return;
+    }
+    showAppUpdateNotice();
+  });
+
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+    .then(registration => {
+      registration.addEventListener('updatefound', () => {
+        const worker = registration.installing;
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && hadController) showAppUpdateNotice();
+        });
+      });
+      return registration.update();
+    })
+    .catch(error => console.warn('Could not check for app updates:', error));
+}
+
+function showAppUpdateNotice() {
+  const notice = byId('appUpdateNotice');
+  if (!notice) return;
+  notice.classList.remove('hidden');
+  refreshIcons();
 }
 
 function loadConfigFromStorage() {
@@ -873,10 +908,18 @@ function renderVillageOptions(query) {
     villages.push(current);
   }
   const options = villages.filter(village => village.toLocaleLowerCase().includes(search));
-  if ('other'.includes(search)) options.push('Other');
-  list.innerHTML = options.map(village =>
-    `<button class="village-option" type="button" role="option" aria-selected="${village === current}" data-village-option="${escapeHtml(village)}">${escapeHtml(village)}</button>`
-  ).join('') || '<span class="village-no-results">No matching village. Choose Other to add a new one.</span>';
+  const otherOption = 'other'.includes(search)
+    ? `<button class="village-option village-option-other" type="button" role="option" aria-label="Other — add a village or city" aria-selected="${current === 'Other'}" data-village-option="Other">
+        <span class="village-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z" stroke="currentColor" stroke-width="1.8"/><path d="M12 6.5v5M9.5 9h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+        <span class="village-option-copy"><strong>Other</strong><small>Add a village or city not listed</small></span>
+        <svg class="village-option-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>`
+    : '';
+  const villageOptions = options.map(village =>
+    `<button class="village-option" type="button" role="option" aria-selected="${village === current}" data-village-option="${escapeHtml(village)}"><span class="village-option-pin" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="10" r="2.2" stroke="currentColor" stroke-width="1.7"/></svg></span><span>${escapeHtml(village)}</span></button>`
+  ).join('');
+  list.innerHTML = `${otherOption}${villageOptions}` || '<span class="village-no-results">No matching village. Choose Other to add a new one.</span>';
+  list.scrollTop = 0;
 }
 
 function updateVillageValidity() {
@@ -2130,6 +2173,8 @@ function refreshIcons() {
 }
 
 function bindEvents() {
+  byId('applyAppUpdate').addEventListener('click', () => window.location.reload());
+  byId('dismissAppUpdate').addEventListener('click', () => byId('appUpdateNotice').classList.add('hidden'));
   byId('syncBtn').addEventListener('click', saveToGitHub);
   byId('loadBtn').addEventListener('click', fetchFromGitHub);
   byId('bannerSyncBtn').addEventListener('click', saveToGitHub);
