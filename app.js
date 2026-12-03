@@ -31,8 +31,10 @@ const state = {
   chart: null,
   profileChart: null,
   insightCharts: [],
+  activeInsightKind: null,
   activeInsightTrigger: null,
   insightRenderFrame: null,
+  entryModalReturnInsight: null,
   syncStatus: 'idle',
   syncHistory: [],
   lastSyncAt: '',
@@ -774,6 +776,17 @@ function computeRecordFields(total, paid) {
 function openEntryModal(id, type) {
   const record = state.records.find(item => item.id === id);
   if (!record) return;
+  state.entryModalReturnInsight = null;
+  const insightModal = byId('statInsightModal');
+  if (!insightModal.classList.contains('hidden')) {
+    const customerSelect = byId('insightCustomerSelect');
+    state.entryModalReturnInsight = {
+      kind: state.activeInsightKind,
+      trigger: state.activeInsightTrigger,
+      selectedCustomerId: customerSelect ? customerSelect.value : null
+    };
+    closeStatInsight();
+  }
   byId('entryRecordId').value = record.id;
   byId('entryType').value = type;
   byId('entryCustomerName').textContent = `${record.name}${record.village ? ` · ${record.village}` : ''}`;
@@ -790,6 +803,11 @@ function openEntryModal(id, type) {
 
 function closeEntryModal() {
   byId('entryModal').classList.add('hidden');
+  const returnInsight = state.entryModalReturnInsight;
+  state.entryModalReturnInsight = null;
+  if (returnInsight && returnInsight.kind) {
+    openStatInsight(returnInsight.kind, returnInsight.trigger, returnInsight.selectedCustomerId);
+  }
 }
 
 function recordTransaction(id, type, rawAmount, note) {
@@ -1271,7 +1289,7 @@ function activateStatCard(card) {
   openStatInsight(insight, card);
 }
 
-function openStatInsight(kind, trigger) {
+function openStatInsight(kind, trigger, selectedCustomerId) {
   const content = byId('statInsightContent');
   const modal = byId('statInsightModal');
   const views = {
@@ -1299,6 +1317,7 @@ function openStatInsight(kind, trigger) {
 
   cancelInsightRender();
   destroyInsightCharts();
+  state.activeInsightKind = kind;
   state.activeInsightTrigger = trigger;
   byId('statInsightEyebrow').textContent = view.eyebrow;
   byId('statInsightTitle').textContent = view.title;
@@ -1312,6 +1331,15 @@ function openStatInsight(kind, trigger) {
       state.insightRenderFrame = null;
       if (modal.classList.contains('hidden')) return;
       content.innerHTML = view.markup();
+      if (kind === 'outstanding' && selectedCustomerId) {
+        const customerSelect = byId('insightCustomerSelect');
+        const hasSelectedCustomer = customerSelect && Array.from(customerSelect.options)
+          .some(option => option.value === selectedCustomerId);
+        if (hasSelectedCustomer) {
+          customerSelect.value = selectedCustomerId;
+          updateOutstandingQuickActions(selectedCustomerId);
+        }
+      }
       refreshIcons();
       state.insightRenderFrame = window.requestAnimationFrame(() => {
         state.insightRenderFrame = null;
@@ -1336,6 +1364,7 @@ function closeStatInsight() {
   modal.classList.add('hidden');
   document.body.classList.remove('insight-open');
   destroyInsightCharts();
+  state.activeInsightKind = null;
   const trigger = state.activeInsightTrigger;
   state.activeInsightTrigger = null;
   if (trigger && trigger.isConnected) trigger.focus({ preventScroll: true });
@@ -1344,6 +1373,45 @@ function closeStatInsight() {
 function destroyInsightCharts() {
   state.insightCharts.forEach(chart => chart.destroy());
   state.insightCharts = [];
+}
+
+function outstandingQuickActionsMarkup(owing, selectedId) {
+  const selected = owing.find(record => record.id === selectedId) || owing[0];
+  const phoneDigits = String(selected.mobile || '').replace(/\D/g, '');
+  const customerName = escapeHtml(selected.name);
+  const options = owing.map(record => {
+    const village = String(record.village || '').trim() || 'Village not added';
+    return `<option value="${escapeHtml(record.id)}"${record.id === selected.id ? ' selected' : ''}>${escapeHtml(record.name)} · ${escapeHtml(village)} · ₹${formatCurrency(record.remaining)}</option>`;
+  }).join('');
+  const whatsappAction = phoneDigits
+    ? `<button class="button button-soft insight-action-button" type="button" data-action="reminder" data-id="${escapeHtml(selected.id)}"><span class="insight-action-icon"><i data-lucide="message-circle"></i></span><span class="insight-action-copy"><strong>WhatsApp reminder</strong><small>Review and send a message to ${customerName}</small></span><i class="insight-action-arrow" data-lucide="arrow-up-right" aria-hidden="true"></i></button>`
+    : `<button class="button button-soft insight-action-button" type="button" disabled><span class="insight-action-icon"><i data-lucide="message-circle"></i></span><span class="insight-action-copy"><strong>WhatsApp reminder</strong><small>Add a phone number to message ${customerName}</small></span></button>`;
+  const phoneAction = phoneDigits
+    ? `<a class="button button-soft insight-action-button" href="tel:${escapeHtml(phoneDigits)}" aria-label="Call ${customerName}"><span class="insight-action-icon"><i data-lucide="phone"></i></span><span class="insight-action-copy"><strong>Call customer</strong><small>Call ${customerName} now</small></span><i class="insight-action-arrow" data-lucide="arrow-up-right" aria-hidden="true"></i></a>`
+    : `<button class="button button-soft insight-action-button" type="button" disabled><span class="insight-action-icon"><i data-lucide="phone"></i></span><span class="insight-action-copy"><strong>Call customer</strong><small>Add a phone number to call ${customerName}</small></span></button>`;
+  return `
+    <div id="insightPrimaryActions" class="insight-primary-actions" role="group" aria-label="Actions for ${customerName}">
+      <div class="insight-actions-context">
+        <span class="insight-actions-context-icon"><i data-lucide="user-round"></i></span>
+        <label class="insight-customer-picker" for="insightCustomerSelect"><span>Choose a customer</span><select id="insightCustomerSelect" aria-label="Choose who these actions are for">${options}</select></label>
+        <span class="insight-selected-balance"><small>Still owed</small><strong>₹${formatCurrency(selected.remaining)}</strong></span>
+      </div>
+      <div class="insight-action-grid">
+        ${whatsappAction}
+        ${phoneAction}
+        <button class="button button-primary insight-action-button" type="button" data-action="payment" data-id="${escapeHtml(selected.id)}"><span class="insight-action-icon"><i data-lucide="badge-indian-rupee"></i></span><span class="insight-action-copy"><strong>Add a payment</strong><small>Enter how much ${customerName} paid</small></span><i class="insight-action-arrow" data-lucide="arrow-up-right" aria-hidden="true"></i></button>
+      </div>
+    </div>`;
+}
+
+function updateOutstandingQuickActions(selectedId) {
+  const owing = state.records.filter(record => record.remaining > 0)
+    .sort((a, b) => b.remaining - a.remaining || daysPending(b) - daysPending(a));
+  const selected = owing.find(record => record.id === selectedId);
+  const actions = byId('insightPrimaryActions');
+  if (!selected || !actions) return;
+  actions.outerHTML = outstandingQuickActionsMarkup(owing, selected.id);
+  refreshIcons();
 }
 
 function outstandingInsightMarkup() {
@@ -1372,7 +1440,7 @@ function outstandingInsightMarkup() {
   return `
     <div class="insight-summary-row">
       <div class="insight-total-card"><span>Outstanding balance</span><strong>₹${formatCurrency(total)}</strong><small>${owing.length} ${owing.length === 1 ? 'customer' : 'customers'} with a balance</small></div>
-      <div class="insight-primary-actions"><button class="button button-soft" type="button" data-action="reminder" data-id="${escapeHtml(top.id)}"><i data-lucide="message-circle"></i> Send reminder</button><button class="button button-primary" type="button" data-action="payment" data-id="${escapeHtml(top.id)}"><i data-lucide="badge-indian-rupee"></i> Record payment</button></div>
+      ${outstandingQuickActionsMarkup(owing, top.id)}
     </div>
     <div class="insight-two-column">
       <section class="insight-panel"><div class="insight-panel-heading"><div><p class="eyebrow">WHERE IT'S OWED</p><h3>Due by village</h3></div><i data-lucide="map-pinned"></i></div><div class="insight-pie-wrap"><canvas id="insightPieChart" aria-label="Outstanding dues by village"></canvas></div><div class="insight-rank-list">${villageRows}</div></section>
@@ -2396,6 +2464,13 @@ function bindEvents() {
   byId('cancelDeleteBtn').addEventListener('click', closeDeleteModal);
   byId('confirmDeleteBtn').addEventListener('click', executeDelete);
 
+  document.addEventListener('change', event => {
+    const target = event.target instanceof HTMLSelectElement ? event.target : null;
+    if (target && target.id === 'insightCustomerSelect') {
+      updateOutstandingQuickActions(target.value);
+    }
+  });
+
   document.addEventListener('click', event => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
@@ -2443,7 +2518,6 @@ function bindEvents() {
       }
       case 'due': openEntryModal(id, 'due'); break;
       case 'payment':
-        closeStatInsight();
         openEntryModal(id, 'payment');
         break;
       case 'profile':
@@ -2517,6 +2591,10 @@ function bindEvents() {
       return;
     }
     if (event.key === 'Escape') {
+      if (!byId('entryModal').classList.contains('hidden')) {
+        closeEntryModal();
+        return;
+      }
       closeRecordModal();
       closeEntryModal();
       closeProfile();
