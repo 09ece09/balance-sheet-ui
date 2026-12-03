@@ -1487,6 +1487,8 @@ body.dark .directory-select { border-color: var(--line); background: var(--surfa
 .settings-account-metrics span, .settings-account-metrics strong { display: block; }
 .settings-account-metrics span { margin-bottom: 5px; color: rgba(240,249,255,.69); font-size: 9px; }
 .settings-account-metrics strong { overflow: hidden; color: #fff; font: 750 12px 'Manrope',sans-serif; text-overflow: ellipsis; white-space: nowrap; }
+.storage-target-notice { margin: -8px 0 0; padding: 14px 16px; border: 1px solid rgba(245,158,11,.2); border-radius: 15px; color: #74521c; background: linear-gradient(135deg,rgba(255,249,232,.96),rgba(255,255,255,.92)); box-shadow: 0 8px 20px rgba(106,82,32,.06); font-size: 11px; line-height: 1.65; }
+.storage-target-notice strong { color: #3e5264; }
 
 .settings-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 9px; scrollbar-width: none; overscroll-behavior-x: contain; }
 .settings-tabs::-webkit-scrollbar { display: none; }
@@ -1615,6 +1617,8 @@ body.dark .settings-sync-orb { border-color: rgba(165,196,211,.12); background: 
 body.dark .settings-danger-zone { border-color: rgba(239,68,68,.16); background: linear-gradient(135deg,rgba(83,36,47,.42),rgba(49,31,42,.35)); }
 body.dark .settings-danger-zone h3 { color: #ffabb0; }
 body.dark .settings-danger-zone p { color: #c49a9f; }
+body.dark .storage-target-notice { border-color: rgba(245,158,11,.2); color: #f0d7a2; background: linear-gradient(135deg,rgba(85,67,34,.5),rgba(33,50,62,.94)); }
+body.dark .storage-target-notice strong { color: #e4edf4; }
 
 @keyframes settings-orbit-drift { from { transform: translate3d(0,0,0) scale(.96); } to { transform: translate3d(18px,-14px,0) scale(1.06); } }
 @keyframes settings-panel-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
@@ -2030,6 +2034,9 @@ body.customer-form-open { overflow: hidden; }
 .customer-success-card > .eyebrow { color: #52957d; }
 .customer-success-card h2 { margin: 7px 0 5px; color: #203c51; font: 800 22px/1.2 'Manrope',sans-serif; letter-spacing: -.6px; }
 .customer-success-intro { margin: 0; color: #778b9c; font-size: 11px; line-height: 1.6; }
+.customer-save-status { margin: 12px 0 0; padding: 10px 12px; border: 1px solid rgba(52,120,246,.13); border-radius: 12px; color: #3c617f; background: rgba(235,245,255,.82); font-size: 10px; line-height: 1.55; text-align: left; }
+.customer-save-status.is-synced { border-color: rgba(16,185,129,.2); color: #167552; background: rgba(230,250,242,.9); }
+.customer-save-status.is-local, .customer-save-status.is-error { border-color: rgba(245,158,11,.22); color: #84561a; background: rgba(255,247,226,.92); }
 .customer-success-details { display: flex; align-items: center; gap: 11px; margin: 21px 0 17px; padding: 13px; border: 1px solid rgba(255,255,255,.94); border-radius: 16px; background: rgba(242,249,252,.9); text-align: left; box-shadow: 0 8px 18px rgba(42,78,112,.06),inset 0 1px 0 white; }
 .customer-success-avatar { display: grid; width: 43px; height: 43px; flex: 0 0 auto; overflow: hidden; place-items: center; border-radius: 15px; color: white; background: linear-gradient(145deg,#347cf4,#13a992); font: 800 18px 'Manrope',sans-serif; }
 .customer-success-avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -2083,6 +2090,9 @@ body.dark .customer-form-footer { border-color: rgba(165,196,211,.14); backgroun
 body.dark .customer-success-card { border-color: rgba(165,196,211,.15); background: radial-gradient(ellipse at 50% 0%,rgba(16,185,129,.09),transparent 44%),linear-gradient(145deg,#193449,#142b3b); }
 body.dark .customer-success-card h2, body.dark .customer-success-details > div:nth-child(2) strong { color: #e1edf4; }
 body.dark .customer-success-details { border-color: rgba(165,196,211,.12); background: rgba(26,52,69,.85); }
+body.dark .customer-save-status { border-color: rgba(95,150,202,.22); color: #c3d6e5; background: rgba(32,64,88,.62); }
+body.dark .customer-save-status.is-synced { border-color: rgba(34,197,143,.25); color: #9de3c5; background: rgba(17,89,66,.28); }
+body.dark .customer-save-status.is-local, body.dark .customer-save-status.is-error { border-color: rgba(245,158,11,.25); color: #f3d394; background: rgba(106,73,25,.26); }
 @media (max-width: 600px) {
   .customer-form-backdrop { align-items: stretch; padding: 0; }
   .customer-form-modal { width: 100%; height: 100vh; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }

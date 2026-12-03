@@ -106,7 +106,7 @@
           <div id="activityFeed" class="activity-feed"></div>
         </section>
       </div>
-      <div class="privacy-note"><i data-lucide="lock-keyhole"></i><span>Your customer records stay in your browser unless you choose to sync them to your secure online account.</span></div>
+      <div class="privacy-note"><i data-lucide="lock-keyhole"></i><span>Connect your private balance-sheet-data repository to keep records in sync. Until then, changes stay on this device.</span></div>
     </section>
 
     <section class="view" data-view="customers" id="customersView">
@@ -150,17 +150,17 @@
           <span class="settings-login-mark"><i data-lucide="shield-check"></i></span>
           <p class="eyebrow">PRIVATE STORAGE · YOUR CONTROL</p>
           <h1>Connect secure storage<span class="heading-period">.</span></h1>
-          <p>Connect your account to securely store customer records.</p>
+          <p>Create a private GitHub repository named <strong>balance-sheet-data</strong>. Customer changes will sync there after you connect.</p>
         </div>
         <section class="settings-login-card" aria-labelledby="connectStorageTitle">
           <div class="settings-login-card-heading"><span class="settings-login-icon"><i data-lucide="cloud"></i></span><div><p class="eyebrow">MEDLEDGER PRO</p><h2 id="connectStorageTitle">Secure sign-in</h2></div></div>
           <form id="connectForm" class="settings-login-form">
-            <label class="settings-login-field" for="connectRepo"><span>User</span><input id="connectRepo" type="text" required autocomplete="off" placeholder="Enter your user details"></label>
-            <label class="settings-login-field" for="connectToken"><span>Access token</span><span class="settings-secret-field"><input id="connectToken" type="password" required autocomplete="off" placeholder="Enter your access token"><button id="toggleConnectToken" class="secret-toggle" type="button" aria-label="Show access token" aria-pressed="false"><i data-lucide="eye"></i></button></span><small>Used only on this device to connect your account.</small></label>
+            <label class="settings-login-field" for="connectRepo"><span>GitHub username/repository</span><input id="connectRepo" type="text" required autocomplete="off" placeholder="your-username/balance-sheet-data"><small>Use the private repository named balance-sheet-data.</small></label>
+            <label class="settings-login-field" for="connectToken"><span>Personal access token</span><span class="settings-secret-field"><input id="connectToken" type="password" required autocomplete="off" placeholder="Enter your GitHub token"><button id="toggleConnectToken" class="secret-toggle" type="button" aria-label="Show access token" aria-pressed="false"><i data-lucide="eye"></i></button></span><small>Give it access only to this repository, with Contents read/write permission.</small></label>
             <p id="connectFeedback" class="settings-feedback hidden" role="alert"></p>
             <button id="connectSubmitBtn" class="button button-primary settings-connect-button" type="submit"><i data-lucide="lock-keyhole"></i><span>Connect securely</span></button>
           </form>
-          <p class="settings-login-privacy"><i data-lucide="shield-check"></i><span>Your access token stays in this browser. Customer records remain private in your secure storage.</span></p>
+          <p class="settings-login-privacy"><i data-lucide="shield-check"></i><span>Your token stays in this browser. To use the same records elsewhere, connect this same private repository on each device.</span></p>
         </section>
       </div>
 
@@ -181,6 +181,7 @@
           </div>
           <span class="settings-account-glow"></span>
         </section>
+        <p id="storageTargetNotice" class="storage-target-notice hidden" role="status">This device is connected to a different repository. Back up any on-device records, then use Sign out below and reconnect with your GitHub username and <strong>balance-sheet-data</strong>. Signing out does not delete this device's records.</p>
 
         <div class="settings-tabs" role="tablist" aria-label="Settings sections">
           <button id="settingsTabGeneral" class="settings-tab active" type="button" role="tab" aria-selected="true" aria-controls="settingsPanelGeneral" data-settings-tab="general"><i data-lucide="sliders-horizontal"></i> General</button>
@@ -196,10 +197,10 @@
             <div class="settings-surface-heading"><span class="settings-surface-icon"><i data-lucide="cloud"></i></span><div><h3>Storage account</h3><p>Manage where your customer data is securely stored.</p></div></div>
             <div class="settings-form-fields">
               <label class="field"><span>User</span><input id="cfgOwner" type="text" autocomplete="username" placeholder="Your user name"></label>
-              <label class="field"><span>Storage name</span><input id="cfgRepo" type="text" placeholder="Your storage name"></label>
+              <label class="field"><span>Storage name</span><input id="cfgRepo" type="text" placeholder="balance-sheet-data"></label>
               <label class="field settings-field-wide"><span>Data location</span><input id="cfgPath" type="text" value="data.json" placeholder="data.json"></label>
             </div>
-            <div class="settings-form-footer"><span><i data-lucide="lock-keyhole"></i> Only you can access this storage.</span><button class="button button-primary settings-action-button" type="submit"><i data-lucide="save"></i> Save account</button></div>
+            <div class="settings-form-footer"><span><i data-lucide="lock-keyhole"></i> Use the same private repository on each device.</span><button class="button button-primary settings-action-button" type="submit"><i data-lucide="save"></i> Save account</button></div>
           </form>
           <div class="settings-general-bottom">
             <article class="settings-surface settings-storage-card"><span class="settings-surface-icon"><i data-lucide="database"></i></span><div><p class="eyebrow">ON THIS DEVICE</p><h3>Storage overview</h3><p>Your records are cached here for quick, reliable access.</p></div><div class="settings-storage-stats"><span><strong id="settingsLocalCustomerCount">0</strong> customers</span><span><strong id="settingsStorageSize">0 KB</strong> local data</span></div></article>
@@ -208,7 +209,7 @@
         </section>
 
         <section id="settingsPanelSync" class="settings-tab-panel" role="tabpanel" aria-labelledby="settingsTabSync" data-settings-panel="sync" hidden>
-          <div class="settings-panel-heading"><div><p class="eyebrow">ALWAYS IN STEP</p><h2>Sync</h2><p>Keep your customer records up to date on this device.</p></div><span class="settings-panel-icon"><i data-lucide="refresh-cw"></i></span></div>
+          <div class="settings-panel-heading"><div><p class="eyebrow">ALWAYS IN STEP</p><h2>Sync</h2><p>Open the same private repository from any device.</p></div><span class="settings-panel-icon"><i data-lucide="refresh-cw"></i></span></div>
           <div class="settings-sync-hero settings-surface">
             <div class="settings-sync-orb"><i data-lucide="cloud"></i><span class="settings-sync-orb-check"><i data-lucide="check"></i></span></div>
             <div class="settings-sync-copy"><p class="eyebrow">YOUR STORAGE</p><h3 id="settingsSyncState">Ready to sync</h3><p id="settingsSyncDescription">Customer changes automatically sync after you save them.</p><div class="settings-sync-progress"><span id="settingsSyncProgressBar"></span></div></div>
@@ -330,6 +331,7 @@
       <p class="eyebrow">CUSTOMER BOOK UPDATED</p>
       <h2 id="customerSuccessTitle">Customer added successfully</h2>
       <p class="customer-success-intro">Their details are saved and ready whenever they visit.</p>
+      <p id="customerSaveStatus" class="customer-save-status" role="status" aria-live="polite"></p>
       <div class="customer-success-details"><span id="successCustomerAvatar" class="customer-success-avatar"></span><div><strong id="successCustomerName">Customer name</strong><small id="successCustomerVillage">Village</small></div><div class="customer-success-due"><small>Outstanding due</small><strong>₹<span id="successCustomerDue">0</span></strong></div></div>
       <div class="customer-success-actions"><button id="viewNewCustomerBtn" class="button button-primary" type="button"><i data-lucide="user-round"></i> View profile</button><button id="addAnotherCustomerBtn" class="button button-soft" type="button"><i data-lucide="user-round-plus"></i> Add another</button></div>
     </section>

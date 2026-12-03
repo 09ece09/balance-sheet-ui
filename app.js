@@ -1,17 +1,19 @@
 /**
  * MedLedger Pro — static, browser-first customer due manager.
- * GitHub Contents API and Google Drive are optional storage/backup destinations.
+ * GitHub Contents API syncs records; Google Drive is an optional backup destination.
  */
 const STORAGE_KEY = 'bs_manager_config_v1';
 const LOCAL_CACHE_KEY = 'bs_manager_records_cache_v1';
 const THEME_KEY = 'medledger_theme_v1';
 const SYNC_HISTORY_KEY = 'bs_manager_sync_history_v1';
+const DEFAULT_DATA_REPOSITORY = 'balance-sheet-data';
+const DEFAULT_DATA_PATH = 'data.json';
 
 const state = {
   config: {
     owner: '',
-    repo: '',
-    path: 'data.json',
+    repo: DEFAULT_DATA_REPOSITORY,
+    path: DEFAULT_DATA_PATH,
     token: '',
     passphrase: '',
     googleClientId: ''
@@ -110,6 +112,8 @@ function loadConfigFromStorage() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
     if (saved && typeof saved === 'object') state.config = { ...state.config, ...saved };
+    if (!state.config.repo) state.config.repo = DEFAULT_DATA_REPOSITORY;
+    if (!state.config.path) state.config.path = DEFAULT_DATA_PATH;
   } catch (error) {
     console.warn('Could not parse saved settings:', error);
     showToast('Saved settings could not be read. You can enter them again in Settings.', 'error');
@@ -186,6 +190,7 @@ function normalizeRecord(record) {
     village: String(record.village || ''),
     mobile: String(record.mobile || ''),
     note: String(record.note || ''),
+    medicalNotes: normalizeMedicalConcerns(record.medicalNotes),
     photo: typeof record.photo === 'string' ? record.photo : '',
     total,
     paid,
@@ -322,6 +327,7 @@ function setSyncBadge(label, status) {
   if (status === 'error') badge.classList.add('is-error');
   state.syncStatus = status;
   updateSettingsDashboard();
+  updateCustomerSuccessStatus();
 }
 
 function updateSettingsDashboard() {
@@ -404,11 +410,12 @@ function renderSettingsAccess() {
   const connected = Boolean(state.config.token && state.config.owner && state.config.repo);
   byId('settingsLogin').classList.toggle('hidden', connected);
   byId('settingsDashboard').classList.toggle('hidden', !connected);
+  byId('storageTargetNotice').classList.toggle('hidden', !connected || state.config.repo === DEFAULT_DATA_REPOSITORY);
   populateSettingsForm();
   byId('connectToken').value = '';
   if (!connected) {
-    byId('connectRepo').value = state.config.owner && state.config.repo
-      ? `${state.config.owner}/${state.config.repo}`
+    byId('connectRepo').value = state.config.owner
+      ? `${state.config.owner}/${DEFAULT_DATA_REPOSITORY}`
       : '';
   }
   updateSettingsDashboard();
@@ -435,6 +442,7 @@ function recordSyncEvent(status, message) {
 function setUnsaved(value) {
   state.hasUnsaved = value;
   byId('unsavedBanner').classList.toggle('hidden', !value);
+  updateCustomerSuccessStatus();
   refreshIcons();
 }
 
@@ -490,7 +498,7 @@ async function connectToGitHub(event) {
     state.config = {
       ...state.config,
       ...repository,
-      path: state.config.path || 'data.json',
+      path: state.config.path || DEFAULT_DATA_PATH,
       token
     };
     state.fileSha = null;
@@ -768,6 +776,7 @@ function addCustomer(details) {
     village: details.village.trim(),
     mobile: details.mobile.trim(),
     note: details.note.trim(),
+    medicalNotes: normalizeMedicalConcerns(details.medicalNotes),
     photo: details.photo || '',
     total: amount,
     paid: 0,
@@ -792,6 +801,7 @@ function updateCustomer(id, details) {
   record.village = details.village.trim();
   record.mobile = details.mobile.trim();
   record.note = details.note.trim();
+  record.medicalNotes = normalizeMedicalConcerns(details.medicalNotes);
   if (details.photo) record.photo = details.photo;
   if (dueDifference !== 0) {
     if (dueDifference > 0) {
@@ -1099,10 +1109,11 @@ function openEditCustomer(id) {
   byId('newVillage').value = '';
   byId('newVillage').required = false;
   byId('newVillageWrap').classList.add('hidden');
-  state.selectedMedicalNotes = [];
+  state.selectedMedicalNotes = normalizeMedicalConcerns(record.medicalNotes);
   state.selectedPhoto = record.photo || '';
   setPhotoPreview(state.selectedPhoto, state.selectedPhoto ? 'Current profile photo' : '');
   renderVillageOptions();
+  updateMedicalNotes();
   updateMedicalNoteChips();
   updateVillageValidity();
   updateRecordPreview();
@@ -1228,7 +1239,34 @@ function showCustomerSuccess(record) {
   byId('successCustomerDue').textContent = formatCurrency(record.remaining);
   byId('customerSuccessModal').classList.remove('hidden');
   document.body.classList.add('customer-form-open');
+  updateCustomerSuccessStatus();
   refreshIcons();
+}
+
+function updateCustomerSuccessStatus() {
+  const status = byId('customerSaveStatus');
+  if (!status) return;
+  const connected = Boolean(state.config.owner && state.config.repo && state.config.token);
+  let message;
+  let stateClass;
+  if (!connected) {
+    message = 'Saved on this device only. Connect the private balance-sheet-data repository in Settings to use it elsewhere.';
+    stateClass = 'is-local';
+  } else if (state.syncStatus === 'error') {
+    message = 'Not synced yet. Check GitHub access in Settings; this copy is safe on this device.';
+    stateClass = 'is-error';
+  } else if (state.hasUnsaved || state.syncStatus === 'busy') {
+    message = 'Saved here. Syncing to your private GitHub repository…';
+    stateClass = 'is-pending';
+  } else if (state.syncStatus === 'ok') {
+    message = 'Synced to private GitHub storage. Connect the same repository on other devices to see this customer.';
+    stateClass = 'is-synced';
+  } else {
+    message = 'Saved on this device. Sync will start shortly.';
+    stateClass = 'is-pending';
+  }
+  status.textContent = message;
+  status.className = `customer-save-status ${stateClass}`;
 }
 
 function updateRecordPreview() {
@@ -2034,10 +2072,17 @@ function countVisitTerms(visits, getTerms) {
   return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 
-function buildProfileAnalytics(visits, now) {
-  const issues = countVisitTerms(visits, visit => normalizeMedicalConcerns(visit.concerns).length
+function buildProfileAnalytics(visits, now, savedMedicalNotes) {
+  const issueCounts = new Map(countVisitTerms(visits, visit => normalizeMedicalConcerns(visit.concerns).length
     ? visit.concerns
-    : [visit.reason]);
+    : [visit.reason]).map(issue => [issue.label.toLocaleLowerCase(), issue]));
+  normalizeMedicalConcerns(savedMedicalNotes).forEach(label => {
+    const key = label.toLocaleLowerCase();
+    const current = issueCounts.get(key) || { label, count: 0 };
+    current.count += 1;
+    issueCounts.set(key, current);
+  });
+  const issues = Array.from(issueCounts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
   const medicines = countVisitTerms(visits, visit => String(visit.medicine || '').split(/[,;\n|]/));
   const monthSlots = [];
   for (let offset = 5; offset >= 0; offset -= 1) {
@@ -2083,9 +2128,10 @@ function renderProfile(id) {
   const now = new Date();
   const visits = (record.medicalVisits || []).filter(isValidMedicalVisit)
     .slice().sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt));
+  const medicalNotes = normalizeMedicalConcerns(record.medicalNotes);
   const transactions = (record.transactions || []).filter(isValidTransaction)
     .slice().sort(compareTransactionsNewestFirst);
-  const analytics = buildProfileAnalytics(visits, now);
+  const analytics = buildProfileAnalytics(visits, now, medicalNotes);
   const monthPayments = transactions.filter(transaction => transaction.type === 'payment' && isSameMonth(transaction.createdAt, now))
     .reduce((sum, transaction) => sum + Number(transaction.amount), 0);
   const currentMonthVisits = visits.filter(visit => isSameMonth(visit.visitedAt, now)).length;
@@ -2103,14 +2149,14 @@ function renderProfile(id) {
     record.remaining > 0 ? '<span class="profile-status-pill due"><i data-lucide="wallet"></i> Outstanding due</span>' : '',
     record.remaining > 0 && daysPending(record) >= 30 ? '<span class="profile-status-pill follow-up"><i data-lucide="clock-3"></i> Follow up needed</span>' : ''
   ].filter(Boolean).join('');
-  const medicalAnalyticsMarkup = visits.length
+  const medicalAnalyticsMarkup = visits.length || medicalNotes.length
     ? `<div class="profile-chart-grid">
         <article class="profile-chart-card"><div class="profile-section-heading"><div><h4>Visit trend</h4><p>Visits across the last 6 months</p></div><i data-lucide="chart-no-axes-column-increasing"></i></div><div class="profile-chart-wrap"><canvas id="profileVisitTrend" aria-label="Monthly visit trend"></canvas></div></article>
-        <article class="profile-chart-card"><div class="profile-section-heading"><div><h4>Common health concerns</h4><p>Counted from recorded visits</p></div><i data-lucide="stethoscope"></i></div><div class="profile-chart-wrap profile-donut-wrap"><canvas id="profileIssueChart" aria-label="Recorded health concerns"></canvas></div><div class="profile-chart-legend" id="profileIssueLegend"></div></article>
+        <article class="profile-chart-card"><div class="profile-section-heading"><div><h4>Common health concerns</h4><p>From saved medical notes and visits</p></div><i data-lucide="stethoscope"></i></div><div class="profile-chart-wrap profile-donut-wrap"><canvas id="profileIssueChart" aria-label="Recorded health concerns"></canvas></div><div class="profile-chart-legend" id="profileIssueLegend"></div></article>
         <article class="profile-chart-card"><div class="profile-section-heading"><div><h4>Medicines recorded</h4><p>Names written in visit notes</p></div><i data-lucide="pill"></i></div>${analytics.medicines.length ? '<div class="profile-chart-wrap"><canvas id="profileMedicineChart" aria-label="Medicines recorded during visits"></canvas></div>' : '<p class="profile-chart-empty">No medicine names recorded yet.</p>'}</article>
         <article class="profile-chart-card"><div class="profile-section-heading"><div><h4>Recent visit activity</h4><p>Visits over the last 7 days</p></div><i data-lucide="activity"></i></div><div class="profile-chart-wrap"><canvas id="profileVisitFrequency" aria-label="Visit frequency over the last seven days"></canvas></div></article>
       </div>
-      <div class="profile-medical-tags"><div class="profile-section-heading"><div><h4>Health history tags</h4><p>Based only on recorded visits</p></div></div><div class="profile-tag-list">${analytics.issues.map(issue => `<span class="profile-medical-tag">${escapeHtml(issue.label)} <b>${issue.count}</b></span>`).join('')}</div></div>`
+      <div class="profile-medical-tags"><div class="profile-section-heading"><div><h4>Health history tags</h4><p>From saved medical notes and visits</p></div></div><div class="profile-tag-list">${analytics.issues.map(issue => `<span class="profile-medical-tag">${escapeHtml(issue.label)} <b>${issue.count}</b></span>`).join('')}</div></div>`
     : `<div class="profile-chart-empty profile-no-visits"><span class="profile-empty-icon"><i data-lucide="clipboard-plus"></i></span><strong>No medical visits recorded yet</strong><span>Record a visit to start building an accurate health and visit history.</span><button class="button button-primary" type="button" data-action="record-visit" data-id="${escapeHtml(record.id)}"><i data-lucide="plus"></i> Record first visit</button></div>`;
   const medicalTimelineMarkup = visits.length
     ? `<div class="profile-timeline">${visits.map((visit, index) => {
@@ -2160,11 +2206,11 @@ function renderProfile(id) {
       <section class="profile-insight-grid" aria-label="Customer insights">
         <article><span class="profile-insight-icon insight-blue"><i data-lucide="chart-no-axes-combined"></i></span><div><small>Payment progress</small><strong>${paymentProgress === null ? 'No charges yet' : `${paymentProgress}% paid`}</strong><p>${paymentProgress === null ? 'No financial entries recorded.' : `₹${formatCurrency(record.paid)} paid from ₹${formatCurrency(record.total)} recorded.`}</p></div></article>
         <article><span class="profile-insight-icon insight-green"><i data-lucide="activity"></i></span><div><small>Recent activity</small><strong>${recentVisits} ${recentVisits === 1 ? 'visit' : 'visits'} in 90 days</strong><p>Counted from structured visit records.</p></div></article>
-        <article><span class="profile-insight-icon insight-orange"><i data-lucide="stethoscope"></i></span><div><small>Most recorded concern</small><strong>${mostCommonIssue ? escapeHtml(mostCommonIssue.label) : 'Not enough history'}</strong><p>${mostCommonIssue ? `Recorded ${mostCommonIssue.count} ${mostCommonIssue.count === 1 ? 'time' : 'times'}.` : 'Record visits to see patterns.'}</p></div></article>
+        <article><span class="profile-insight-icon insight-orange"><i data-lucide="stethoscope"></i></span><div><small>Most recorded concern</small><strong>${mostCommonIssue ? escapeHtml(mostCommonIssue.label) : 'Not enough history'}</strong><p>${mostCommonIssue ? `Mentioned ${mostCommonIssue.count} ${mostCommonIssue.count === 1 ? 'time' : 'times'}.` : 'Add medical notes or record visits to see patterns.'}</p></div></article>
       </section>
       <div class="profile-dashboard-grid">
         <div class="profile-column">
-          <section class="profile-panel"><div class="profile-section-heading"><div><h3>Medical history analytics</h3><p>Patterns from visits you recorded</p></div><i data-lucide="chart-no-axes-combined"></i></div>${medicalAnalyticsMarkup}</section>
+          <section class="profile-panel"><div class="profile-section-heading"><div><h3>Medical history analytics</h3><p>Patterns from saved notes and recorded visits</p></div><i data-lucide="chart-no-axes-combined"></i></div>${medicalAnalyticsMarkup}</section>
           <section class="profile-panel"><div class="profile-section-heading"><div><h3>Medical visit timeline</h3><p>Health concerns, medicines, and visit amounts</p></div><span class="profile-count-badge">${visits.length}</span></div>${medicalTimelineMarkup}${legacyNoteMarkup}</section>
         </div>
         <div class="profile-column">
@@ -2221,7 +2267,7 @@ function renderProfileCharts(visits, analytics, transactions) {
   makeChart('profileIssueChart', 'doughnut', {
     labels: analytics.issues.map(issue => issue.label),
     datasets: [{ data: analytics.issues.map(issue => issue.count), backgroundColor: analytics.issues.map((_, index) => issueColors[index % issueColors.length]), borderColor: dark ? '#1e293b' : '#ffffff', borderWidth: 3, hoverOffset: 4 }]
-  }, { ...commonOptions, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: item => ` ${item.label}: ${item.raw} ${item.raw === 1 ? 'visit' : 'visits'}` } } } });
+  }, { ...commonOptions, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: item => ` ${item.label}: ${item.raw} ${item.raw === 1 ? 'mention' : 'mentions'}` } } } });
   const legend = byId('profileIssueLegend');
   if (legend) legend.innerHTML = analytics.issues.slice(0, 4).map((issue, index) => `<span><i style="--tag-color:${issueColors[index % issueColors.length]}"></i>${escapeHtml(issue.label)} <b>${issue.count}</b></span>`).join('');
 
@@ -2316,8 +2362,8 @@ function showToast(message, type) {
 
 function populateSettingsForm() {
   byId('cfgOwner').value = state.config.owner || '';
-  byId('cfgRepo').value = state.config.repo || '';
-  byId('cfgPath').value = state.config.path || 'data.json';
+  byId('cfgRepo').value = state.config.repo || DEFAULT_DATA_REPOSITORY;
+  byId('cfgPath').value = state.config.path || DEFAULT_DATA_PATH;
   byId('cfgToken').value = state.config.token || '';
   byId('cfgPassphrase').value = state.config.passphrase || '';
   byId('cfgGoogleClientId').value = state.config.googleClientId || '';
@@ -2356,7 +2402,7 @@ async function saveRepositorySettings(event) {
   const button = event.currentTarget.querySelector('button[type="submit"]');
   const owner = byId('cfgOwner').value.trim();
   const repo = byId('cfgRepo').value.trim();
-  const path = byId('cfgPath').value.trim() || 'data.json';
+  const path = byId('cfgPath').value.trim() || DEFAULT_DATA_PATH;
   if (!owner || !repo || !path) {
     showToast('Fill in all account details before saving.', 'error');
     return;
@@ -2824,7 +2870,8 @@ function bindEvents() {
         name: byId('fieldName').value,
         village: selectedVillage === 'Other' ? byId('newVillage').value.trim() : byId('fieldVillage').value.trim(),
         mobile: byId('fieldMobile').value,
-        note: byId('fieldNote').value.trim(),
+        note: String(byId('fieldNote').dataset.manualText || '').trim(),
+        medicalNotes: state.selectedMedicalNotes.slice(),
         remaining: byId('fieldTotal').value,
         photo
       };
