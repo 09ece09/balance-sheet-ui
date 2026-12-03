@@ -36,9 +36,19 @@ const state = {
   syncStatus: 'idle',
   syncHistory: [],
   lastSyncAt: '',
-  settingsTab: 'general'
+  settingsTab: 'general',
+  selectedMedicalNotes: [],
+  selectedPhoto: '',
+  photoPreviewUrl: '',
+  lastAddedCustomerId: null
 };
 const metricAnimationFrames = new WeakMap();
+const defaultVillages = [
+  'Belsanda', 'Brahmanigram', 'Buzrug Debagram', 'Chak Sihara',
+  'Dakshin Debagram', 'Dhamua', 'Dhumar Pahar', 'Dohali Dangapara',
+  'Ganeshbati Chak', 'Jogpur', 'Jotkamal', 'Megha', 'Rasbeluria',
+  'Ratanpur', 'Seora', 'Telangal'
+];
 
 document.addEventListener('DOMContentLoaded', initialize);
 
@@ -687,7 +697,7 @@ function addCustomer(details) {
   });
   state.records.unshift(customer);
   setRecordsAndSave();
-  showToast(`${customer.name} added to your customer book.`, 'success');
+  return customer;
 }
 
 function updateCustomer(id, details) {
@@ -777,17 +787,36 @@ function recordTransaction(id, type, rawAmount, note) {
 }
 
 function openAddCustomer() {
-  byId('recordModalTitle').textContent = 'Add customer';
+  byId('recordModalTitle').textContent = 'New Customer Profile';
+  byId('saveCustomerBtn').innerHTML = '<i data-lucide="check"></i><span>Save customer</span>';
   byId('editRecordId').value = '';
   byId('fieldName').value = '';
   byId('fieldVillage').value = '';
+  byId('fieldVillage').dataset.selectedVillage = '';
   byId('fieldMobile').value = '';
+  byId('fieldMobile').setCustomValidity('');
   byId('fieldNote').value = '';
-  byId('fieldTotal').value = '';
+  byId('fieldNote').dataset.manualText = '';
+  byId('fieldTotal').value = '0';
   byId('fieldPaid').value = '0';
   byId('fieldPhoto').value = '';
+  byId('fieldCameraPhoto').value = '';
+  if (state.photoPreviewUrl) URL.revokeObjectURL(state.photoPreviewUrl);
+  state.photoPreviewUrl = '';
+  byId('newVillage').value = '';
+  byId('newVillage').required = false;
+  byId('newVillageWrap').classList.add('hidden');
+  byId('fieldMobile').setCustomValidity('');
+  state.selectedMedicalNotes = [];
+  state.selectedPhoto = '';
+  clearPhotoPreview();
+  renderVillageOptions();
+  updateMedicalNoteChips();
+  updateVillageValidity();
   updateRecordPreview();
   byId('recordModal').classList.remove('hidden');
+  document.body.classList.add('customer-form-open');
+  refreshIcons();
   byId('fieldName').focus();
 }
 
@@ -795,20 +824,143 @@ function openEditCustomer(id) {
   const record = state.records.find(item => item.id === id);
   if (!record) return;
   byId('recordModalTitle').textContent = 'Edit customer';
+  byId('saveCustomerBtn').innerHTML = '<i data-lucide="check"></i><span>Save changes</span>';
   byId('editRecordId').value = record.id;
   byId('fieldName').value = record.name;
   byId('fieldVillage').value = record.village;
+  byId('fieldVillage').dataset.selectedVillage = record.village;
   byId('fieldMobile').value = record.mobile;
   byId('fieldNote').value = record.note;
+  byId('fieldNote').dataset.manualText = record.note;
   byId('fieldTotal').value = record.remaining;
   byId('fieldPaid').value = record.paid;
   byId('fieldPhoto').value = '';
+  byId('fieldCameraPhoto').value = '';
+  byId('newVillage').value = '';
+  byId('newVillage').required = false;
+  byId('newVillageWrap').classList.add('hidden');
+  state.selectedMedicalNotes = [];
+  state.selectedPhoto = record.photo || '';
+  setPhotoPreview(state.selectedPhoto, state.selectedPhoto ? 'Current profile photo' : '');
+  renderVillageOptions();
+  updateMedicalNoteChips();
+  updateVillageValidity();
   updateRecordPreview();
   byId('recordModal').classList.remove('hidden');
+  document.body.classList.add('customer-form-open');
+  refreshIcons();
 }
 
 function closeRecordModal() {
   byId('recordModal').classList.add('hidden');
+  document.body.classList.remove('customer-form-open');
+  if (state.photoPreviewUrl) URL.revokeObjectURL(state.photoPreviewUrl);
+  state.photoPreviewUrl = '';
+}
+
+function closeCustomerSuccess() {
+  byId('customerSuccessModal').classList.add('hidden');
+  document.body.classList.remove('customer-form-open');
+}
+
+function renderVillageOptions(query) {
+  const input = byId('fieldVillage');
+  const list = byId('villageOptions');
+  const search = String(query == null ? '' : query).trim().toLocaleLowerCase();
+  const current = input.dataset.selectedVillage || '';
+  const villages = [...defaultVillages];
+  if (current && current !== 'Other' && !villages.some(village => village.toLocaleLowerCase() === current.toLocaleLowerCase())) {
+    villages.push(current);
+  }
+  const options = villages.filter(village => village.toLocaleLowerCase().includes(search));
+  if ('other'.includes(search)) options.push('Other');
+  list.innerHTML = options.map(village =>
+    `<button class="village-option" type="button" role="option" aria-selected="${village === current}" data-village-option="${escapeHtml(village)}">${escapeHtml(village)}</button>`
+  ).join('') || '<span class="village-no-results">No matching village. Choose Other to add a new one.</span>';
+}
+
+function updateVillageValidity() {
+  const input = byId('fieldVillage');
+  const selected = input.dataset.selectedVillage || '';
+  const isOther = selected === 'Other';
+  byId('newVillageWrap').classList.toggle('hidden', !isOther);
+  byId('newVillage').required = isOther;
+  input.setCustomValidity(selected && input.value === selected ? '' : 'Choose a village from the list, or select Other.');
+  byId('newVillage').setCustomValidity(!isOther || byId('newVillage').value.trim() ? '' : 'Enter the new village name.');
+}
+
+function selectVillage(value) {
+  const input = byId('fieldVillage');
+  input.value = value;
+  input.dataset.selectedVillage = value;
+  input.setAttribute('aria-expanded', 'false');
+  byId('villageOptions').classList.add('hidden');
+  if (value === 'Other') {
+    byId('newVillage').value = '';
+    byId('newVillage').setCustomValidity('Enter the new village name.');
+    window.setTimeout(() => byId('newVillage').focus(), 0);
+  }
+  updateVillageValidity();
+}
+
+function updateMedicalNoteChips() {
+  document.querySelectorAll('[data-note-chip]').forEach(button => {
+    const selected = state.selectedMedicalNotes.includes(button.dataset.noteChip);
+    button.classList.toggle('selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  });
+}
+
+function updateMedicalNotes() {
+  const field = byId('fieldNote');
+  const manual = field.dataset.manualText || '';
+  const selected = state.selectedMedicalNotes.join(' · ');
+  field.value = [manual, selected].filter(Boolean).join(manual && selected ? ' · ' : '');
+}
+
+function clearPhotoPreview() {
+  if (state.photoPreviewUrl) URL.revokeObjectURL(state.photoPreviewUrl);
+  state.photoPreviewUrl = '';
+  setPhotoPreview('', '');
+}
+
+function setPhotoPreview(source, label) {
+  const image = byId('customerPhotoPreview');
+  const placeholder = byId('customerPhotoPlaceholder');
+  const hasPhoto = Boolean(source);
+  image.hidden = !hasPhoto;
+  image.src = hasPhoto ? source : '';
+  placeholder.classList.toggle('hidden', hasPhoto);
+  byId('customerPhotoName').textContent = label || (hasPhoto ? 'Photo selected' : 'No photo selected');
+}
+
+function selectCustomerPhoto(file, sourceInput) {
+  if (!file) return;
+  if (!file.type.startsWith('image/')) {
+    showToast('Choose an image file for the customer photo.', 'error');
+    sourceInput.value = '';
+    return;
+  }
+  const otherInput = sourceInput.id === 'fieldPhoto' ? byId('fieldCameraPhoto') : byId('fieldPhoto');
+  otherInput.value = '';
+  if (state.photoPreviewUrl) URL.revokeObjectURL(state.photoPreviewUrl);
+  state.photoPreviewUrl = URL.createObjectURL(file);
+  state.selectedPhoto = '';
+  setPhotoPreview(state.photoPreviewUrl, file.name);
+}
+
+function showCustomerSuccess(record) {
+  state.lastAddedCustomerId = record.id;
+  const avatar = byId('successCustomerAvatar');
+  avatar.innerHTML = record.photo
+    ? `<img src="${escapeHtml(record.photo)}" alt="">`
+    : `<span>${escapeHtml(record.name.trim().charAt(0).toLocaleUpperCase() || '?')}</span>`;
+  byId('successCustomerName').textContent = record.name;
+  byId('successCustomerVillage').textContent = record.village;
+  byId('successCustomerDue').textContent = formatCurrency(record.remaining);
+  byId('customerSuccessModal').classList.remove('hidden');
+  document.body.classList.add('customer-form-open');
+  refreshIcons();
 }
 
 function updateRecordPreview() {
@@ -2045,30 +2197,141 @@ function bindEvents() {
     });
   });
   byId('fieldTotal').addEventListener('input', updateRecordPreview);
+  byId('fieldVillage').addEventListener('focus', () => {
+    renderVillageOptions(byId('fieldVillage').value);
+    byId('villageOptions').classList.remove('hidden');
+    byId('fieldVillage').setAttribute('aria-expanded', 'true');
+  });
+  byId('fieldVillage').addEventListener('input', event => {
+    const input = event.currentTarget;
+    delete input.dataset.selectedVillage;
+    renderVillageOptions(input.value);
+    byId('villageOptions').classList.remove('hidden');
+    input.setAttribute('aria-expanded', 'true');
+    updateVillageValidity();
+  });
+  byId('fieldVillage').addEventListener('keydown', event => {
+    const options = Array.from(byId('villageOptions').querySelectorAll('[data-village-option]'));
+    if (event.key === 'Escape') {
+      byId('villageOptions').classList.add('hidden');
+      byId('fieldVillage').setAttribute('aria-expanded', 'false');
+    } else if (event.key === 'ArrowDown' && options.length) {
+      event.preventDefault();
+      options[0].focus();
+    } else if (event.key === 'Enter' && options.length) {
+      event.preventDefault();
+      selectVillage(options[0].dataset.villageOption);
+    }
+  });
+  byId('villageOptions').addEventListener('click', event => {
+    const option = event.target.closest('[data-village-option]');
+    if (option) selectVillage(option.dataset.villageOption);
+  });
+  byId('villageOptions').addEventListener('keydown', event => {
+    const option = event.target.closest('[data-village-option]');
+    if (!option) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      byId('villageOptions').classList.add('hidden');
+      byId('fieldVillage').setAttribute('aria-expanded', 'false');
+      byId('fieldVillage').focus();
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      selectVillage(option.dataset.villageOption);
+    } else if (event.key === 'ArrowDown' && option.nextElementSibling) {
+      event.preventDefault();
+      option.nextElementSibling.focus();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (option.previousElementSibling) option.previousElementSibling.focus();
+      else byId('fieldVillage').focus();
+    }
+  });
+  byId('newVillage').addEventListener('input', event => {
+    event.currentTarget.setCustomValidity(event.currentTarget.value.trim() ? '' : 'Enter the new village name.');
+  });
+  byId('fieldMobile').addEventListener('input', event => {
+    const input = event.currentTarget;
+    input.setCustomValidity(input.value && !/^[6-9]\d{9}$/.test(input.value)
+      ? 'Enter a 10-digit Indian mobile number starting with 6, 7, 8, or 9.'
+      : '');
+  });
+  byId('fieldNote').addEventListener('input', event => {
+    const field = event.currentTarget;
+    let manual = field.value;
+    state.selectedMedicalNotes.forEach(note => {
+      const escaped = note.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      manual = manual.replace(new RegExp(`(^|\\s*·\\s*)${escaped}(?=$|\\s*·\\s*)`, 'g'), ' ');
+    });
+    manual = manual.replace(/\s*·\s*/g, ' · ').replace(/^(?:·\s*)|(?:\s*·)$/g, '').trim();
+    field.dataset.manualText = manual;
+  });
+  document.querySelectorAll('[data-due-amount]').forEach(button => {
+    button.addEventListener('click', () => {
+      byId('fieldTotal').value = button.dataset.dueAmount;
+      updateRecordPreview();
+    });
+  });
+  document.querySelectorAll('[data-note-chip]').forEach(button => {
+    button.addEventListener('click', () => {
+      const note = button.dataset.noteChip;
+      if (note === 'Other') {
+        byId('fieldNote').focus();
+        return;
+      }
+      state.selectedMedicalNotes = state.selectedMedicalNotes.includes(note)
+        ? state.selectedMedicalNotes.filter(selected => selected !== note)
+        : [...state.selectedMedicalNotes, note];
+      updateMedicalNotes();
+      updateMedicalNoteChips();
+    });
+  });
+  byId('takeCustomerPhoto').addEventListener('click', () => byId('fieldCameraPhoto').click());
+  byId('uploadCustomerPhoto').addEventListener('click', () => byId('fieldPhoto').click());
+  byId('fieldPhoto').addEventListener('change', event => selectCustomerPhoto(event.currentTarget.files[0], event.currentTarget));
+  byId('fieldCameraPhoto').addEventListener('change', event => selectCustomerPhoto(event.currentTarget.files[0], event.currentTarget));
   byId('recordForm').addEventListener('submit', async event => {
     event.preventDefault();
-    const photoFile = byId('fieldPhoto').files[0];
+    const photoFile = byId('fieldPhoto').files[0] || byId('fieldCameraPhoto').files[0];
     const editId = byId('editRecordId').value;
     const previous = editId ? state.records.find(record => record.id === editId) : null;
+    const saveButton = byId('saveCustomerBtn');
+    saveButton.disabled = true;
     try {
-      const photo = photoFile ? await readPhoto(photoFile) : '';
+      const photo = photoFile ? await readPhoto(photoFile) : state.selectedPhoto;
+      const selectedVillage = byId('fieldVillage').dataset.selectedVillage;
       const details = {
         name: byId('fieldName').value,
-        village: byId('fieldVillage').value,
+        village: selectedVillage === 'Other' ? byId('newVillage').value.trim() : byId('fieldVillage').value.trim(),
         mobile: byId('fieldMobile').value,
-        note: byId('fieldNote').value,
+        note: byId('fieldNote').value.trim(),
         remaining: byId('fieldTotal').value,
         photo
       };
-      if (previous) updateCustomer(editId, details);
-      else addCustomer(details);
+      const savedCustomer = previous ? (updateCustomer(editId, details), null) : addCustomer(details);
       closeRecordModal();
+      if (savedCustomer) showCustomerSuccess(savedCustomer);
     } catch (error) {
       showToast(`Could not save customer: ${error.message}`, 'error');
+    } finally {
+      saveButton.disabled = false;
     }
   });
   byId('closeRecordModalBtn').addEventListener('click', closeRecordModal);
   byId('cancelRecordBtn').addEventListener('click', closeRecordModal);
+  byId('closeCustomerSuccessBtn').addEventListener('click', closeCustomerSuccess);
+  byId('customerSuccessModal').addEventListener('click', event => {
+    if (event.target === event.currentTarget) closeCustomerSuccess();
+  });
+  byId('viewNewCustomerBtn').addEventListener('click', () => {
+    const id = state.lastAddedCustomerId;
+    closeCustomerSuccess();
+    if (id) renderProfile(id);
+  });
+  byId('addAnotherCustomerBtn').addEventListener('click', () => {
+    closeCustomerSuccess();
+    openAddCustomer();
+  });
   byId('entryForm').addEventListener('submit', event => {
     event.preventDefault();
     try {
@@ -2091,6 +2354,10 @@ function bindEvents() {
   document.addEventListener('click', event => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
+    if (!target.closest('.village-field')) {
+      byId('villageOptions').classList.add('hidden');
+      byId('fieldVillage').setAttribute('aria-expanded', 'false');
+    }
     if (!target.closest('.menu-wrap')) byId('exportDropdown').classList.add('hidden');
     const statCard = target.closest('[data-stat-insight]');
     if (statCard) {
@@ -2210,6 +2477,7 @@ function bindEvents() {
       closeProfile();
       closeDeleteModal();
       closeStatInsight();
+      closeCustomerSuccess();
       byId('exportDropdown').classList.add('hidden');
     }
   });
