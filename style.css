@@ -1454,7 +1454,7 @@ body.customer-form-open { overflow: hidden; }
 .customer-form-heading p:last-child { margin: 5px 0 0; color: #71879a; font-size: 11px; line-height: 1.45; }
 .customer-form-header > .icon-button { flex: 0 0 auto; }
 .customer-form { display: flex; min-height: 0; flex: 1; flex-direction: column; }
-.customer-form-scroll { display: grid; min-height: 0; flex: 1; gap: 13px; overflow: auto; overscroll-behavior: contain; padding: 17px 22px 22px; scrollbar-color: rgba(111,145,166,.35) transparent; scrollbar-width: thin; }
+.customer-form-scroll { display: grid; min-height: 0; flex: 1; grid-auto-rows: max-content; align-content: start; gap: 13px; overflow: auto; overscroll-behavior: contain; padding: 17px 22px 22px; scrollbar-color: rgba(111,145,166,.35) transparent; scrollbar-width: thin; }
 .customer-form-section { position: relative; min-width: 0; padding: 17px; border: 1px solid rgba(255,255,255,.92); border-radius: 20px; background: linear-gradient(145deg,rgba(255,255,255,.91),rgba(247,251,255,.79)); box-shadow: 0 9px 24px rgba(34,75,111,.055),inset 0 1px 0 white; transition: transform .2s,box-shadow .2s,border-color .2s; }
 .customer-form-section:hover { transform: translateY(-1px); border-color: rgba(100,166,214,.24); box-shadow: 0 13px 28px rgba(34,75,111,.08),inset 0 1px 0 white; }
 .customer-form-section-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
@@ -1542,10 +1542,61 @@ body.customer-form-open { overflow: hidden; }
 .due-quick-picks button:hover { transform: translateY(-2px); border-color: rgba(37,99,235,.35); background: #e7f1ff; box-shadow: 0 5px 13px rgba(37,99,235,.1); }
 .due-quick-picks button:active, .medical-note-chips button:active, .photo-action:active { transform: scale(.96); }
 .customer-form .balance-preview { min-height: 47px; padding: 10px 12px; border-color: rgba(119,156,180,.13); background: rgba(246,250,253,.82); }
-.medical-note-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
-.medical-note-chips button { min-height: 34px; padding: 0 10px; border: 1px solid rgba(122,153,177,.17); border-radius: 99px; color: #586f80; background: rgba(255,255,255,.79); font-size: 9px; font-weight: 700; transition: transform .16s,border-color .18s,color .18s,background .18s,box-shadow .18s; }
-.medical-note-chips button:hover { border-color: rgba(37,99,235,.28); color: #2563eb; }
-.medical-note-chips button.selected { border-color: rgba(37,99,235,.28); color: #1f5ec5; background: linear-gradient(120deg,#edf5ff,#eafaf8); box-shadow: 0 4px 12px rgba(37,99,235,.08); }
+.medical-notes-section {
+  isolation: isolate;
+  min-height: max-content;
+  border-color: transparent;
+  background: linear-gradient(145deg,rgba(255,255,255,.97),rgba(247,249,255,.94) 56%,rgba(244,252,252,.95)) padding-box,linear-gradient(135deg,rgba(171,145,246,.48),rgba(106,165,245,.34) 48%,rgba(77,211,185,.3)) border-box;
+  box-shadow: 0 15px 34px rgba(75,91,157,.1),0 4px 12px rgba(47,108,156,.05),inset 0 1px 0 white,inset 0 -1px 0 rgba(148,163,220,.08);
+}
+.medical-notes-section::before, .medical-notes-section::after { position: absolute; z-index: -1; pointer-events: none; content: ""; }
+.medical-notes-section::before { top: 0; right: 0; width: 55%; max-width: 210px; height: 190px; border-radius: 50%; background: radial-gradient(circle,rgba(153,137,255,.17),rgba(112,188,245,.08) 42%,transparent 72%); filter: blur(7px); }
+.medical-notes-section::after { bottom: 0; left: 18%; width: 70%; max-width: 240px; height: 150px; border-radius: 50%; background: radial-gradient(ellipse,rgba(75,207,181,.1),transparent 70%); filter: blur(10px); }
+.medical-notes-section .customer-section-icon { border-color: rgba(255,255,255,.88); background: linear-gradient(145deg,#fff,#eeeaff 62%,#e8f7ff); box-shadow: 0 7px 16px rgba(125,99,205,.14),inset 0 1px 0 white; transform: rotate(-4deg); }
+.medical-notes-section .customer-step { padding: 5px 8px; border: 1px solid rgba(130,131,207,.12); border-radius: 99px; color: #7774aa; background: linear-gradient(145deg,rgba(255,255,255,.9),rgba(238,240,255,.82)); box-shadow: 0 3px 8px rgba(96,93,163,.07),inset 0 1px 0 white; }
+.medical-note-prompt { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 1px 8px; }
+.medical-note-prompt > span { color: #777da5; font-size: 8px; font-weight: 850; letter-spacing: .9px; }
+.medical-note-prompt > small { color: #8c9aad; font-size: 9px; font-weight: 600; }
+.medical-note-chips { display: grid; grid-template-columns: repeat(auto-fit,minmax(112px,1fr)); gap: 8px; margin: 0 0 15px; perspective: 900px; }
+.medical-note-chips button {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  overflow: hidden;
+  padding: 8px 10px;
+  border: 1px solid rgba(136,151,192,.16);
+  border-radius: 14px;
+  color: #50667d;
+  background: linear-gradient(145deg,rgba(255,255,255,.96),rgba(246,249,255,.86));
+  box-shadow: 0 4px 10px rgba(70,91,141,.055),inset 0 1px 0 white,inset 0 -1px 0 rgba(108,127,181,.035);
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  transform-style: preserve-3d;
+  transition: transform .2s cubic-bezier(.2,.8,.2,1),border-color .2s,color .2s,background .2s,box-shadow .2s;
+}
+.medical-note-chips button::before { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(115deg,rgba(255,255,255,.52),transparent 48%,rgba(255,255,255,.12)); content: ""; opacity: .38; transition: opacity .2s; }
+.medical-note-chips button > span { position: relative; z-index: 1; }
+.medical-note-chip-icon { display: grid; width: 25px; height: 25px; flex: 0 0 auto; place-items: center; border: 1px solid rgba(133,151,195,.13); border-radius: 9px; background: linear-gradient(145deg,#fff,#edf2ff); box-shadow: 0 3px 7px rgba(67,89,145,.08),inset 0 1px 0 white; font-size: 12px; transition: transform .2s,box-shadow .2s,background .2s; }
+.medical-note-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.medical-note-chips button:hover { transform: perspective(600px) translateY(-2px) rotateX(3deg); border-color: rgba(112,137,211,.31); color: #3b5ea3; background: linear-gradient(145deg,#fff,#f0f3ff); box-shadow: 0 9px 16px rgba(76,92,163,.13),inset 0 1px 0 white; }
+.medical-note-chips button:hover::before { opacity: .55; }
+.medical-note-chips button:hover .medical-note-chip-icon { transform: translateY(-1px) scale(1.05); box-shadow: 0 5px 10px rgba(67,89,145,.12),inset 0 1px 0 white; }
+.medical-note-chips button:focus-visible { outline: 3px solid rgba(87,132,232,.28); outline-offset: 2px; }
+.medical-note-chips button.selected { transform: translateY(-1px); border-color: rgba(102,116,226,.34); color: #384b9d; background: radial-gradient(ellipse at 0% 0%,rgba(255,255,255,.96),transparent 65%),linear-gradient(125deg,#e9edff,#e7f5ff 58%,#e4f9f1); box-shadow: 0 8px 16px rgba(80,100,196,.15),inset 0 1px 0 white,inset 0 -1px 0 rgba(65,118,180,.08); }
+.medical-note-chips button.selected::before { opacity: .5; }
+.medical-note-chips button.selected .medical-note-chip-icon { border-color: rgba(124,130,221,.14); background: linear-gradient(145deg,#fff,#e4e9ff 66%,#e1f4f4); box-shadow: 0 4px 8px rgba(83,100,189,.12),inset 0 1px 0 white; }
+.medical-note-field { gap: 8px; }
+.medical-note-field > span { display: flex !important; align-items: center; gap: 6px; }
+.medical-note-field > span small { margin-left: auto; padding: 4px 8px; border: 1px solid rgba(121,137,193,.12); border-radius: 99px; color: #7d88a3; background: rgba(245,247,255,.88); font-size: 8px; font-weight: 750; }
+.customer-form .medical-note-field textarea { min-height: 96px; padding: 13px 14px; border-color: rgba(122,143,190,.19); border-radius: 16px; background: radial-gradient(ellipse at 100% 0%,rgba(137,160,241,.08),transparent 47%),linear-gradient(145deg,rgba(255,255,255,.98),rgba(249,251,255,.9)); box-shadow: 0 5px 14px rgba(70,91,141,.05),inset 0 2px 6px rgba(67,83,133,.025),inset 0 1px 0 white; line-height: 1.55; }
+.customer-form .medical-note-field textarea:focus { transform: translateY(-1px); border-color: rgba(104,119,224,.46); box-shadow: 0 0 0 4px rgba(111,126,230,.09),0 9px 18px rgba(81,103,183,.09),inset 0 1px 0 white; }
 .customer-photo-uploader { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 12px; border: 1px dashed rgba(102,153,183,.3); border-radius: 16px; background: linear-gradient(120deg,rgba(242,250,255,.8),rgba(242,252,249,.75)); }
 .customer-photo-preview { display: grid; width: 53px; height: 53px; flex: 0 0 auto; overflow: hidden; place-items: center; border: 2px solid white; border-radius: 50%; color: #2f74db; background: linear-gradient(145deg,#e5f1ff,#e4faf4); box-shadow: 0 5px 14px rgba(37,99,235,.12); }
 .customer-photo-preview img { width: 100%; height: 100%; object-fit: cover; }
@@ -1590,6 +1641,11 @@ body.dark .customer-form-heading h2, body.dark .customer-form-section-heading h3
 body.dark .customer-form-heading .eyebrow { color: #9ab9cb; }
 body.dark .customer-form-heading p:last-child, body.dark .customer-form-section-heading p { color: #9aafbd; }
 body.dark .customer-form-section { border-color: rgba(165,196,211,.12); background: linear-gradient(145deg,rgba(27,51,68,.93),rgba(21,43,59,.86)); box-shadow: 0 9px 24px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.035); }
+body.dark .medical-notes-section { border-color: transparent; background: linear-gradient(145deg,rgba(28,48,69,.98),rgba(23,43,65,.96) 56%,rgba(20,49,59,.97)) padding-box,linear-gradient(135deg,rgba(160,139,239,.36),rgba(88,145,219,.28) 48%,rgba(63,190,166,.24)) border-box; box-shadow: 0 15px 34px rgba(0,0,0,.2),0 4px 12px rgba(0,0,0,.12),inset 0 1px 0 rgba(255,255,255,.06); }
+body.dark .medical-notes-section::before { background: radial-gradient(circle,rgba(145,126,235,.18),rgba(80,145,205,.08) 42%,transparent 72%); }
+body.dark .medical-notes-section::after { background: radial-gradient(ellipse,rgba(54,190,163,.1),transparent 70%); }
+body.dark .medical-notes-section .customer-section-icon { border-color: rgba(203,196,255,.12); color: #c3b4ff; background: linear-gradient(145deg,#34405b,#353555 62%,#244953); box-shadow: 0 7px 16px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.08); }
+body.dark .medical-notes-section .customer-step { border-color: rgba(180,173,239,.14); color: #b7b2dc; background: linear-gradient(145deg,rgba(45,62,82,.94),rgba(43,48,77,.9)); box-shadow: 0 3px 8px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.05); }
 body.dark .customer-form .field > span, body.dark .customer-form .field > label, body.dark .village-field > label, body.dark .new-village-wrap > label { color: #c2d2dd; }
 body.dark .customer-form .field input, body.dark .customer-form .field textarea, body.dark .new-village-wrap input { border-color: rgba(165,196,211,.17); color: #e1edf4; background: #172d3e; }
 body.dark .village-options { border-color: rgba(165,196,211,.2); background: radial-gradient(ellipse at 2% 0%,rgba(37,99,235,.16),transparent 42%),linear-gradient(145deg,rgba(23,45,62,.99),rgba(17,37,52,.98)); box-shadow: 0 22px 48px rgba(0,0,0,.4),0 5px 14px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.07); }
@@ -1603,8 +1659,16 @@ body.dark .village-option-arrow { color: #a9c5e0; }
 body.dark .customer-due-input { border-color: rgba(91,146,224,.22); background: linear-gradient(125deg,#1b3449,#182f41 60%,#16373a); }
 body.dark .customer-due-input > input { color: #e4eff7 !important; }
 body.dark .customer-form .balance-preview, body.dark .customer-photo-uploader { border-color: rgba(165,196,211,.13); background: rgba(22,44,60,.7); }
-body.dark .due-quick-picks button, body.dark .medical-note-chips button, body.dark .photo-action { border-color: rgba(165,196,211,.15); color: #b7cbd8; background: rgba(28,53,70,.85); }
-body.dark .medical-note-chips button.selected { color: #a9c7ff; background: rgba(37,99,235,.19); }
+body.dark .due-quick-picks button, body.dark .medical-note-chips button, body.dark .photo-action { border-color: rgba(165,196,211,.15); color: #b7cbd8; background: linear-gradient(145deg,rgba(34,59,77,.96),rgba(27,49,68,.93)); box-shadow: 0 4px 10px rgba(0,0,0,.14),inset 0 1px 0 rgba(255,255,255,.04); }
+body.dark .medical-note-chips button:hover { border-color: rgba(129,154,244,.35); color: #d3dcff; background: linear-gradient(145deg,#304363,#283f59); box-shadow: 0 9px 16px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.06); }
+body.dark .medical-note-chips button.selected { transform: translateY(-1px); border-color: rgba(147,154,242,.38); color: #d6d8ff; background: radial-gradient(ellipse at 0% 0%,rgba(255,255,255,.07),transparent 65%),linear-gradient(125deg,#35446e,#294e67 58%,#20564e); box-shadow: 0 8px 16px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.08); }
+body.dark .medical-note-prompt > span { color: #b6b5d8; }
+body.dark .medical-note-prompt > small { color: #9db1c1; }
+body.dark .medical-note-chip-icon { border-color: rgba(165,183,211,.13); background: linear-gradient(145deg,#34506a,#293d59); box-shadow: 0 3px 7px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.06); }
+body.dark .medical-note-chips button.selected .medical-note-chip-icon { border-color: rgba(169,171,241,.18); background: linear-gradient(145deg,#405078,#31536c 66%,#285d56); box-shadow: 0 4px 8px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.08); }
+body.dark .medical-note-field > span small { border-color: rgba(165,196,211,.12); color: #aab9cf; background: rgba(37,57,77,.9); }
+body.dark .customer-form .medical-note-field textarea { border-color: rgba(165,184,211,.17); color: #e1edf4; background: radial-gradient(ellipse at 100% 0%,rgba(111,126,230,.1),transparent 47%),linear-gradient(145deg,rgba(24,46,65,.97),rgba(21,41,59,.95)); box-shadow: 0 5px 14px rgba(0,0,0,.14),inset 0 2px 6px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.04); }
+body.dark .customer-form .medical-note-field textarea:focus { border-color: rgba(131,144,238,.5); box-shadow: 0 0 0 4px rgba(111,126,230,.12),0 9px 18px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.04); }
 body.dark .customer-photo-copy strong { color: #d3e0e8; }
 body.dark .customer-form-footer { border-color: rgba(165,196,211,.14); background: rgba(17,38,53,.95); }
 body.dark .customer-success-card { border-color: rgba(165,196,211,.15); background: radial-gradient(ellipse at 50% 0%,rgba(16,185,129,.09),transparent 44%),linear-gradient(145deg,#193449,#142b3b); }
@@ -1641,8 +1705,8 @@ body.dark .customer-success-details { border-color: rgba(165,196,211,.12); backg
   .customer-step { font-size: 8px; }
   .customer-form-section-heading h3 { font-size: 12px; }
   .customer-form-section-heading p { font-size: 8px; }
-  .medical-note-chips { gap: 5px; }
-  .medical-note-chips button { min-height: 32px; padding: 0 8px; font-size: 8px; }
+  .medical-note-chips { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+  .medical-note-chips button { min-height: 43px; padding: 7px 8px; font-size: 8px; }
 }
 @media (max-width: 420px) {
   .customer-fields-grid { grid-template-columns: minmax(0,1fr); gap: 11px; }
