@@ -459,11 +459,13 @@ function getGitHubApiUrl(config) {
 }
 
 function parseRepositoryInput(value) {
-  const owner = value.trim();
-  if (!/^[A-Za-z0-9-]+$/.test(owner)) {
+  const parts = value.trim().split('/');
+  if ((parts.length !== 1 && parts.length !== 2)
+    || !/^[A-Za-z0-9-]+$/.test(parts[0])
+    || (parts.length === 2 && !/^[A-Za-z0-9._-]+$/.test(parts[1]))) {
     throw new Error('Check the User details and try again.');
   }
-  return { owner, repo: DEFAULT_DATA_REPOSITORY };
+  return { owner: parts[0], repo: parts[1] || DEFAULT_DATA_REPOSITORY };
 }
 
 async function verifyPrivateGitHubRepository(owner, repo, token) {
