@@ -354,12 +354,61 @@
       <form id="visitForm" class="visit-form">
         <input id="visitRecordId" type="hidden">
         <label class="field"><span>Visit date *</span><input id="visitDate" type="date" required></label>
-        <label class="field"><span>Main health concern *</span><input id="visitReason" type="text" maxlength="80" required placeholder="e.g. Fever or regular medicine"></label>
-        <div class="visit-reason-chips field-wide" aria-label="Common health concerns"><button type="button" data-visit-reason="Fever">Fever</button><button type="button" data-visit-reason="Cold &amp; Cough">Cold &amp; Cough</button><button type="button" data-visit-reason="Headache">Headache</button><button type="button" data-visit-reason="Stomach Problem">Stomach</button><button type="button" data-visit-reason="Body Pain">Body pain</button><button type="button" data-visit-reason="Regular Medicine">Regular medicine</button></div>
+        <div class="visit-concern-field field-wide">
+          <div class="visit-concern-heading"><div><strong>Health concerns *</strong><small>Choose all that apply</small></div><span>QUICK SELECT</span></div>
+          <div class="visit-concern-grid" role="group" aria-label="Select one or more health concerns">
+            <button class="visit-concern-chip" type="button" data-visit-concern="Fever" aria-pressed="false"><span class="visit-concern-emoji">🤒</span><span>Fever</span></button>
+            <button class="visit-concern-chip" type="button" data-visit-concern="Cold &amp; Cough" aria-pressed="false"><span class="visit-concern-emoji">🤧</span><span>Cold &amp; Cough</span></button>
+            <button class="visit-concern-chip" type="button" data-visit-concern="Headache" aria-pressed="false"><span class="visit-concern-emoji">🤕</span><span>Headache</span></button>
+            <button class="visit-concern-chip" type="button" data-visit-concern="Stomach Problem" aria-pressed="false"><span class="visit-concern-emoji">🤢</span><span>Stomach Problem</span></button>
+            <button class="visit-concern-chip" type="button" data-visit-concern="Regular Medicine" aria-pressed="false"><span class="visit-concern-emoji">💊</span><span>Regular Medicine</span></button>
+            <button class="visit-concern-chip" type="button" data-visit-concern="Minor Injury" aria-pressed="false"><span class="visit-concern-emoji">🩹</span><span>Minor Injury</span></button>
+            <button class="visit-concern-chip" type="button" data-visit-concern="Women’s Health" aria-pressed="false"><span class="visit-concern-emoji">🤰</span><span>Women’s Health</span></button>
+            <button class="visit-concern-chip" type="button" data-visit-concern="Child Medicine" aria-pressed="false"><span class="visit-concern-emoji">👶</span><span>Child Medicine</span></button>
+            <button class="visit-concern-chip" type="button" data-visit-concern="BP Check" aria-pressed="false"><span class="visit-concern-emoji">🩺</span><span>BP Check</span></button>
+            <button class="visit-concern-chip" type="button" data-visit-concern="Diabetes" aria-pressed="false"><span class="visit-concern-emoji">🍬</span><span>Diabetes</span></button>
+            <button class="visit-concern-chip" type="button" data-visit-concern="Body Pain" aria-pressed="false"><span class="visit-concern-emoji">🦴</span><span>Body Pain</span></button>
+            <button class="visit-concern-chip" type="button" data-visit-concern="Follow Up" aria-pressed="false"><span class="visit-concern-emoji">🔄</span><span>Follow Up</span></button>
+            <button class="visit-concern-chip visit-concern-other" type="button" data-visit-concern-other><span class="visit-concern-emoji">＋</span><span>Other</span></button>
+          </div>
+        </div>
+        <label class="field field-wide"><span>Other concern <small>Optional</small></span><input id="visitReason" type="text" maxlength="80" placeholder="Type a concern not listed"></label>
         <label class="field field-wide"><span>Medicine given <small>Optional</small></span><input id="visitMedicine" type="text" maxlength="180" placeholder="Add medicine names, separated by commas"></label>
         <label class="field field-wide"><span>Visit note <small>Optional</small></span><textarea id="visitNote" rows="2" maxlength="300" placeholder="A short note to remember next time"></textarea></label>
         <label class="field"><span>Visit amount</span><div class="amount-input"><span>₹</span><input id="visitAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div></label>
-        <label class="field"><span>How was it handled? *</span><select id="visitAmountHandling" required><option value="">Choose one</option><option value="due">Add to customer’s outstanding due</option><option value="paid">Customer paid at this visit</option><option value="record_only">No charge / history only</option></select></label>
+        <div class="field visit-handling-field">
+          <label id="visitAmountHandlingLabel" class="visit-handling-label" for="visitAmountHandlingButton">How was it handled? *</label>
+          <div class="visit-handling-picker">
+            <button id="visitAmountHandlingButton" class="visit-handling-trigger" type="button" aria-haspopup="listbox" aria-required="true" aria-expanded="false" aria-controls="visitAmountHandlingOptions" aria-labelledby="visitAmountHandlingLabel visitAmountHandlingValue">
+              <span class="visit-handling-icon" aria-hidden="true"><i data-lucide="wallet"></i></span>
+              <span class="visit-handling-copy"><strong id="visitAmountHandlingValue">Choose one</strong><small>Choose how this visit was handled</small></span>
+              <i class="visit-handling-chevron" data-lucide="chevron-down" aria-hidden="true"></i>
+            </button>
+            <div id="visitAmountHandlingOptions" class="visit-handling-options hidden" role="listbox" aria-labelledby="visitAmountHandlingLabel">
+              <div class="visit-handling-option due" role="option" tabindex="-1" aria-selected="false" data-amount-option="due">
+                <span class="visit-handling-option-icon" aria-hidden="true"><i data-lucide="circle-plus"></i></span>
+                <span><strong>Customer due</strong><small>Add amount to the outstanding balance</small></span>
+                <i class="visit-handling-option-check" data-lucide="check" aria-hidden="true"></i>
+              </div>
+              <div class="visit-handling-option paid" role="option" tabindex="-1" aria-selected="false" data-amount-option="paid">
+                <span class="visit-handling-option-icon" aria-hidden="true"><i data-lucide="badge-check"></i></span>
+                <span><strong>Customer paid</strong><small>Payment received at this visit</small></span>
+                <i class="visit-handling-option-check" data-lucide="check" aria-hidden="true"></i>
+              </div>
+              <div class="visit-handling-option record-only" role="option" tabindex="-1" aria-selected="false" data-amount-option="record_only">
+                <span class="visit-handling-option-icon" aria-hidden="true"><i data-lucide="heart-pulse"></i></span>
+                <span><strong>No charge / history only</strong><small>Save visit without changing balance</small></span>
+                <i class="visit-handling-option-check" data-lucide="check" aria-hidden="true"></i>
+              </div>
+            </div>
+            <select id="visitAmountHandling" class="visit-amount-native" aria-hidden="true" tabindex="-1">
+              <option value="">Choose one</option>
+              <option value="due">Customer due</option>
+              <option value="paid">Customer paid</option>
+              <option value="record_only">No charge / history only</option>
+            </select>
+          </div>
+        </div>
         <p class="visit-accounting-hint field-wide"><i data-lucide="info"></i><span>Choosing “paid at this visit” records both the sale and payment, so the customer’s balance stays unchanged.</span></p>
         <div class="modal-actions field-wide"><button id="cancelVisitBtn" class="button button-soft" type="button">Cancel</button><button class="button button-primary" type="submit"><i data-lucide="check"></i> Save visit</button></div>
       </form>

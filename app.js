@@ -162,11 +162,14 @@ function normalizeRecord(record) {
   const medicalVisits = Array.isArray(record.medicalVisits)
     ? record.medicalVisits.filter(isValidMedicalVisit).map(visit => {
       const amount = Number(visit.amount);
+      const concerns = normalizeMedicalConcerns(visit.concerns);
+      const normalizedConcerns = concerns.length ? concerns : normalizeMedicalConcerns(visit.reason);
       return {
         id: String(visit.id || generateId()),
         visitedAt: new Date(visit.visitedAt).toISOString(),
         recordedAt: visit.recordedAt || visit.visitedAt,
-        reason: String(visit.reason || '').trim(),
+        reason: String(visit.reason || normalizedConcerns.join(', ')).trim(),
+        concerns: normalizedConcerns,
         medicine: String(visit.medicine || '').trim(),
         note: String(visit.note || '').trim(),
         amount: Number.isFinite(amount) ? Math.max(0, amount) : 0,
@@ -204,7 +207,18 @@ function isValidTransaction(transaction) {
 function isValidMedicalVisit(visit) {
   return visit && typeof visit === 'object' &&
     Number.isFinite(new Date(visit.visitedAt).getTime()) &&
-    String(visit.reason || '').trim().length > 0;
+    (normalizeMedicalConcerns(visit.concerns).length > 0 || String(visit.reason || '').trim().length > 0);
+}
+
+function normalizeMedicalConcerns(value) {
+  const entries = Array.isArray(value) ? value : String(value || '').split(/[,;\n|]/);
+  const unique = new Map();
+  entries.forEach(entry => {
+    const concern = String(entry || '').trim();
+    const key = concern.toLocaleLowerCase();
+    if (concern && !unique.has(key)) unique.set(key, concern);
+  });
+  return Array.from(unique.values());
 }
 
 function applySavedTheme() {
@@ -849,28 +863,100 @@ function localDateInputValue(date) {
   return `${year}-${month}-${day}`;
 }
 
+function updateVisitHandlingPicker(value) {
+  const states = {
+    '': ['Choose one', 'Choose how this visit was handled'],
+    due: ['Customer due', 'Add amount to the outstanding balance'],
+    paid: ['Customer paid', 'Payment received at this visit'],
+    record_only: ['No charge / history only', 'Save visit without changing balance']
+  };
+  const [title, description] = states[value] || states[''];
+  const trigger = byId('visitAmountHandlingButton');
+  byId('visitAmountHandling').value = states[value] ? value : '';
+  byId('visitAmountHandlingValue').textContent = title;
+  trigger.querySelector('.visit-handling-copy small').textContent = description;
+  trigger.dataset.state = value || 'empty';
+  byId('visitAmountHandlingOptions').querySelectorAll('[data-amount-option]').forEach(option => {
+    option.setAttribute('aria-selected', String(option.dataset.amountOption === value));
+  });
+}
+
+function positionVisitHandlingOptions() {
+  const trigger = byId('visitAmountHandlingButton');
+  const options = byId('visitAmountHandlingOptions');
+  const bounds = trigger.getBoundingClientRect();
+  const margin = 12;
+  const gap = 8;
+  const spaceAbove = bounds.top - margin - gap;
+  const spaceBelow = window.innerHeight - bounds.bottom - margin - gap;
+  const openAbove = spaceBelow < Math.min(options.scrollHeight, 210) && spaceAbove > spaceBelow;
+  const availableSpace = openAbove ? spaceAbove : spaceBelow;
+  const maxHeight = Math.max(120, Math.min(260, availableSpace));
+  const height = Math.min(options.scrollHeight, maxHeight);
+  const width = Math.min(bounds.width, window.innerWidth - margin * 2);
+  const left = Math.max(margin, Math.min(bounds.left, window.innerWidth - width - margin));
+  const top = openAbove ? bounds.top - height - gap : bounds.bottom + gap;
+
+  options.style.left = `${left}px`;
+  options.style.top = `${Math.max(margin, Math.min(top, window.innerHeight - height - margin))}px`;
+  options.style.width = `${width}px`;
+  options.style.maxHeight = `${maxHeight}px`;
+}
+
+function closeVisitHandlingPicker(restoreFocus) {
+  const options = byId('visitAmountHandlingOptions');
+  const trigger = byId('visitAmountHandlingButton');
+  options.classList.add('hidden');
+  trigger.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) trigger.focus();
+}
+
+function openVisitHandlingPicker() {
+  const trigger = byId('visitAmountHandlingButton');
+  const options = byId('visitAmountHandlingOptions');
+  document.body.appendChild(options);
+  options.classList.remove('hidden');
+  trigger.setAttribute('aria-expanded', 'true');
+  positionVisitHandlingOptions();
+  const activeOption = options.querySelector('[aria-selected="true"]') || options.querySelector('[data-amount-option]');
+  activeOption.focus();
+}
+
+function chooseVisitHandling(value) {
+  if (!byId('visitAmountHandlingOptions').querySelector(`[data-amount-option="${value}"]`)) return;
+  updateVisitHandlingPicker(value);
+  closeVisitHandlingPicker(true);
+}
+
 function openVisitModal(id) {
   const record = state.records.find(item => item.id === id);
   if (!record) return;
   const today = localDateInputValue(new Date());
   byId('visitForm').reset();
+  updateVisitHandlingPicker('');
+  byId('visitForm').querySelectorAll('[data-visit-concern]').forEach(button => button.setAttribute('aria-pressed', 'false'));
   byId('visitRecordId').value = record.id;
   byId('visitDate').value = today;
   byId('visitDate').max = today;
   byId('visitCustomerName').textContent = `${record.name}${record.village ? ` · ${record.village}` : ''}`;
   byId('visitModal').classList.remove('hidden');
   refreshIcons();
-  byId('visitReason').focus();
+  byId('visitForm').querySelector('[data-visit-concern]').focus();
 }
 
 function closeVisitModal() {
+  closeVisitHandlingPicker(false);
   byId('visitModal').classList.add('hidden');
 }
 
 function recordMedicalVisit(id, fields) {
   const record = state.records.find(item => item.id === id);
   if (!record) throw new Error('Customer not found.');
-  const reason = String(fields.reason || '').trim();
+  const concerns = normalizeMedicalConcerns([
+    ...normalizeMedicalConcerns(fields.concerns),
+    ...normalizeMedicalConcerns(fields.reason)
+  ]);
+  const reason = concerns.join(', ');
   const medicine = String(fields.medicine || '').trim();
   const note = String(fields.note || '').trim();
   const amount = fields.amount === '' ? 0 : Number(fields.amount);
@@ -884,7 +970,7 @@ function recordMedicalVisit(id, fields) {
     visitDate.getMonth() === visitDateParts[1] - 1 &&
     visitDate.getDate() === visitDateParts[2];
   const visitedAt = validVisitDate ? visitDate.toISOString() : '';
-  if (!reason) throw new Error('Add the main health concern for this visit.');
+  if (!concerns.length) throw new Error('Select at least one health concern or add another concern.');
   if (!visitedAt || !Number.isFinite(new Date(visitedAt).getTime())) throw new Error('Choose a valid visit date.');
   if (fields.date > localDateInputValue(new Date())) throw new Error('Visit date cannot be in the future.');
   if (!Number.isFinite(amount) || amount < 0) throw new Error('Enter a valid visit amount.');
@@ -899,6 +985,7 @@ function recordMedicalVisit(id, fields) {
     visitedAt,
     recordedAt: now,
     reason,
+    concerns,
     medicine,
     note,
     amount,
@@ -1272,13 +1359,27 @@ function renderCustomers() {
 function getAllTransactions() {
   return state.records.flatMap(record =>
     (record.transactions || []).map(transaction => ({ ...transaction, customerId: record.id, customerName: record.name }))
-  ).filter(isValidTransaction).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  ).filter(isValidTransaction).sort(compareTransactionsNewestFirst);
+}
+
+function transactionTimestamp(transaction) {
+  const timestamp = new Date(transaction && transaction.createdAt).getTime();
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+function compareTransactionsNewestFirst(a, b) {
+  const first = transactionTimestamp(a);
+  const second = transactionTimestamp(b);
+  if (first === second) return 0;
+  if (first === null) return 1;
+  if (second === null) return -1;
+  return second - first;
 }
 
 function latestPayment(record) {
   return (record.transactions || [])
     .filter(transaction => isValidTransaction(transaction) && transaction.type === 'payment')
-    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0] || null;
+    .sort(compareTransactionsNewestFirst)[0] || null;
 }
 
 function renderDashboard() {
@@ -1934,7 +2035,9 @@ function countVisitTerms(visits, getTerms) {
 }
 
 function buildProfileAnalytics(visits, now) {
-  const issues = countVisitTerms(visits, visit => [visit.reason]);
+  const issues = countVisitTerms(visits, visit => normalizeMedicalConcerns(visit.concerns).length
+    ? visit.concerns
+    : [visit.reason]);
   const medicines = countVisitTerms(visits, visit => String(visit.medicine || '').split(/[,;\n|]/));
   const monthSlots = [];
   for (let offset = 5; offset >= 0; offset -= 1) {
@@ -1981,7 +2084,7 @@ function renderProfile(id) {
   const visits = (record.medicalVisits || []).filter(isValidMedicalVisit)
     .slice().sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt));
   const transactions = (record.transactions || []).filter(isValidTransaction)
-    .slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    .slice().sort(compareTransactionsNewestFirst);
   const analytics = buildProfileAnalytics(visits, now);
   const monthPayments = transactions.filter(transaction => transaction.type === 'payment' && isSameMonth(transaction.createdAt, now))
     .reduce((sum, transaction) => sum + Number(transaction.amount), 0);
@@ -2018,13 +2121,16 @@ function renderProfile(id) {
         ? `<h4 class="profile-timeline-group">${escapeHtml(monthLabel)}</h4>`
         : '';
       const handlingLabel = visit.amountHandling === 'due' ? 'Added to due' : visit.amountHandling === 'paid' ? 'Paid at visit' : 'History only';
-      return `${groupLabel}<article class="profile-visit-item"><span class="profile-visit-marker"><i data-lucide="heart-pulse"></i></span><div class="profile-visit-content"><div class="profile-visit-top"><div><strong>${escapeHtml(visit.reason)}</strong><small>${escapeHtml(formatDate(visit.visitedAt, { day: 'numeric', month: 'short', year: 'numeric' }))}</small></div><span class="profile-visit-amount ${visit.amountHandling}">${visit.amount ? `₹${formatCurrency(visit.amount)}` : 'No charge'}<small>${handlingLabel}</small></span></div>${visit.medicine ? `<p><i data-lucide="pill"></i><span>${escapeHtml(visit.medicine)}</span></p>` : ''}${visit.note ? `<p class="profile-visit-note">${escapeHtml(visit.note)}</p>` : ''}</div></article>`;
+      const concerns = normalizeMedicalConcerns(visit.concerns).length
+        ? visit.concerns
+        : normalizeMedicalConcerns(visit.reason);
+      return `${groupLabel}<article class="profile-visit-item"><span class="profile-visit-marker"><i data-lucide="heart-pulse"></i></span><div class="profile-visit-content"><div class="profile-visit-top"><div><div class="profile-visit-concerns">${concerns.map(concern => `<strong>${escapeHtml(concern)}</strong>`).join('')}</div><small>${escapeHtml(formatDate(visit.visitedAt, { day: 'numeric', month: 'short', year: 'numeric' }))}</small></div><span class="profile-visit-amount ${visit.amountHandling}">${visit.amount ? `₹${formatCurrency(visit.amount)}` : 'No charge'}<small>${handlingLabel}</small></span></div>${visit.medicine ? `<p><i data-lucide="pill"></i><span>${escapeHtml(visit.medicine)}</span></p>` : ''}${visit.note ? `<p class="profile-visit-note">${escapeHtml(visit.note)}</p>` : ''}</div></article>`;
     }).join('')}</div>`
     : '<p class="profile-chart-empty">Visit history will appear here after you record the customer’s first visit.</p>';
   const transactionHistoryMarkup = transactions.length
     ? `<div class="profile-transaction-list">${transactions.map(transaction => {
       const date = transaction.createdAt && Number.isFinite(new Date(transaction.createdAt).getTime())
-        ? formatDate(transaction.createdAt, { day: 'numeric', month: 'short', year: 'numeric' })
+        ? formatDate(transaction.createdAt, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
         : 'Date not recorded';
       return `<article class="profile-transaction-item"><span class="timeline-dot ${transaction.type}"><i data-lucide="${transaction.type === 'payment' ? 'arrow-down-left' : 'plus'}"></i></span><div class="profile-transaction-copy"><strong>${transaction.type === 'payment' ? 'Payment received' : 'Due added'}</strong><small>${escapeHtml(transaction.note || date)}${transaction.note ? ` · ${escapeHtml(date)}` : ''}</small></div><span class="timeline-amount ${transaction.type}">${transaction.type === 'payment' ? '−' : '+'}₹${formatCurrency(transaction.amount)}</span></article>`;
     }).join('')}</div>`
@@ -2761,6 +2867,8 @@ function bindEvents() {
     try {
       recordMedicalVisit(id, {
         date: byId('visitDate').value,
+        concerns: Array.from(byId('visitForm').querySelectorAll('[data-visit-concern][aria-pressed="true"]'))
+          .map(button => button.dataset.visitConcern),
         reason: byId('visitReason').value,
         medicine: byId('visitMedicine').value,
         note: byId('visitNote').value,
@@ -2782,10 +2890,55 @@ function bindEvents() {
   });
   byId('visitForm').addEventListener('click', event => {
     const target = event.target instanceof Element ? event.target : null;
-    const button = target && target.closest('[data-visit-reason]');
-    if (!button) return;
-    byId('visitReason').value = button.dataset.visitReason;
-    byId('visitReason').focus();
+    const concern = target && target.closest('[data-visit-concern]');
+    if (concern) {
+      concern.setAttribute('aria-pressed', concern.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+      return;
+    }
+    if (target && target.closest('[data-visit-concern-other]')) byId('visitReason').focus();
+  });
+  byId('visitAmountHandlingButton').addEventListener('click', () => {
+    if (byId('visitAmountHandlingButton').getAttribute('aria-expanded') === 'true') {
+      closeVisitHandlingPicker(true);
+    } else {
+      openVisitHandlingPicker();
+    }
+  });
+  byId('visitAmountHandlingOptions').addEventListener('click', event => {
+    const target = event.target instanceof Element ? event.target.closest('[data-amount-option]') : null;
+    if (target) chooseVisitHandling(target.dataset.amountOption);
+  });
+  byId('visitAmountHandlingOptions').addEventListener('keydown', event => {
+    const options = Array.from(byId('visitAmountHandlingOptions').querySelectorAll('[data-amount-option]'));
+    const current = options.indexOf(event.target.closest('[data-amount-option]'));
+    let next = current;
+    if (event.key === 'ArrowDown') next = (current + 1) % options.length;
+    else if (event.key === 'ArrowUp') next = (current - 1 + options.length) % options.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = options.length - 1;
+    else if (event.key === 'Enter' || event.key === ' ') {
+      if (current >= 0) chooseVisitHandling(options[current].dataset.amountOption);
+      event.preventDefault();
+      return;
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeVisitHandlingPicker(true);
+      return;
+    } else if (event.key === 'Tab') {
+      window.setTimeout(() => closeVisitHandlingPicker(false), 0);
+      return;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    options[next].focus();
+  });
+  byId('visitModal').addEventListener('scroll', () => {
+    if (byId('visitAmountHandlingButton').getAttribute('aria-expanded') === 'true') closeVisitHandlingPicker(false);
+  }, true);
+  window.addEventListener('resize', () => {
+    if (byId('visitAmountHandlingButton').getAttribute('aria-expanded') === 'true') closeVisitHandlingPicker(true);
   });
   byId('closeProfileModalBtn').addEventListener('click', closeProfile);
   byId('closeStatInsightBtn').addEventListener('click', closeStatInsight);
@@ -2805,6 +2958,9 @@ function bindEvents() {
   document.addEventListener('click', event => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) return;
+    if (!target.closest('.visit-handling-picker') && !target.closest('#visitAmountHandlingOptions')) {
+      closeVisitHandlingPicker(false);
+    }
     if (!target.closest('.village-field')) {
       byId('villageOptions').classList.add('hidden');
       byId('fieldVillage').setAttribute('aria-expanded', 'false');
@@ -2923,6 +3079,10 @@ function bindEvents() {
       return;
     }
     if (event.key === 'Escape') {
+      if (byId('visitAmountHandlingButton').getAttribute('aria-expanded') === 'true') {
+        closeVisitHandlingPicker(true);
+        return;
+      }
       if (!byId('visitModal').classList.contains('hidden')) {
         closeVisitModal();
         return;
