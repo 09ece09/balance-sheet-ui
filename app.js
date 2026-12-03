@@ -29,7 +29,7 @@ const state = {
   villageFilter: '',
   activeView: 'dashboard',
   chart: null,
-  profileChart: null,
+  profileCharts: [],
   insightCharts: [],
   activeInsightKind: null,
   activeInsightTrigger: null,
@@ -159,6 +159,23 @@ function normalizeRecord(record) {
   const paid = Math.min(total, Math.max(0, Number(record.paid) || 0));
   const remaining = Math.max(0, Number((total - paid).toFixed(2)));
   const status = remaining === 0 ? 'Paid' : paid > 0 ? 'Partial' : 'Unpaid';
+  const medicalVisits = Array.isArray(record.medicalVisits)
+    ? record.medicalVisits.filter(isValidMedicalVisit).map(visit => {
+      const amount = Number(visit.amount);
+      return {
+        id: String(visit.id || generateId()),
+        visitedAt: new Date(visit.visitedAt).toISOString(),
+        recordedAt: visit.recordedAt || visit.visitedAt,
+        reason: String(visit.reason || '').trim(),
+        medicine: String(visit.medicine || '').trim(),
+        note: String(visit.note || '').trim(),
+        amount: Number.isFinite(amount) ? Math.max(0, amount) : 0,
+        amountHandling: ['due', 'paid', 'record_only'].includes(visit.amountHandling)
+          ? visit.amountHandling
+          : 'record_only'
+      };
+    })
+    : [];
   return {
     ...record,
     id: String(record.id || generateId()),
@@ -174,13 +191,20 @@ function normalizeRecord(record) {
     createdAt: record.createdAt || record.updatedAt || new Date().toISOString(),
     updatedAt: record.updatedAt || record.createdAt || new Date().toISOString(),
     dueSince: record.dueSince || (remaining > 0 ? record.createdAt || record.updatedAt || new Date().toISOString() : null),
-    transactions: Array.isArray(record.transactions) ? record.transactions.filter(isValidTransaction) : []
+    transactions: Array.isArray(record.transactions) ? record.transactions.filter(isValidTransaction) : [],
+    medicalVisits
   };
 }
 
 function isValidTransaction(transaction) {
   return transaction && (transaction.type === 'due' || transaction.type === 'payment') &&
     Number.isFinite(Number(transaction.amount)) && Number(transaction.amount) > 0;
+}
+
+function isValidMedicalVisit(visit) {
+  return visit && typeof visit === 'object' &&
+    Number.isFinite(new Date(visit.visitedAt).getTime()) &&
+    String(visit.reason || '').trim().length > 0;
 }
 
 function applySavedTheme() {
@@ -245,17 +269,25 @@ function formatDate(value, options) {
 
 function relativeDate(value) {
   if (!value) return 'No activity yet';
-  const elapsed = Math.max(0, Date.now() - new Date(value).getTime());
-  const days = Math.floor(elapsed / 86400000);
+  const days = Math.max(0, calendarDaysBetween(value));
   if (days === 0) return 'Today';
   if (days === 1) return 'Yesterday';
   if (days < 7) return `${days} days ago`;
   return formatDate(value, { day: 'numeric', month: 'short' });
 }
 
+function calendarDaysBetween(value, laterDate) {
+  const earlierDate = new Date(value);
+  const later = laterDate || new Date();
+  if (!Number.isFinite(earlierDate.getTime())) return 0;
+  const earlierDay = Date.UTC(earlierDate.getFullYear(), earlierDate.getMonth(), earlierDate.getDate());
+  const laterDay = Date.UTC(later.getFullYear(), later.getMonth(), later.getDate());
+  return Math.floor((laterDay - earlierDay) / 86400000);
+}
+
 function daysPending(record) {
   if (record.remaining <= 0 || !record.dueSince) return 0;
-  return Math.max(0, Math.floor((Date.now() - new Date(record.dueSince).getTime()) / 86400000));
+  return Math.max(0, calendarDaysBetween(record.dueSince));
 }
 
 function getStatus(total, paid) {
@@ -810,6 +842,94 @@ function closeEntryModal() {
   }
 }
 
+function localDateInputValue(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function openVisitModal(id) {
+  const record = state.records.find(item => item.id === id);
+  if (!record) return;
+  const today = localDateInputValue(new Date());
+  byId('visitForm').reset();
+  byId('visitRecordId').value = record.id;
+  byId('visitDate').value = today;
+  byId('visitDate').max = today;
+  byId('visitCustomerName').textContent = `${record.name}${record.village ? ` · ${record.village}` : ''}`;
+  byId('visitModal').classList.remove('hidden');
+  refreshIcons();
+  byId('visitReason').focus();
+}
+
+function closeVisitModal() {
+  byId('visitModal').classList.add('hidden');
+}
+
+function recordMedicalVisit(id, fields) {
+  const record = state.records.find(item => item.id === id);
+  if (!record) throw new Error('Customer not found.');
+  const reason = String(fields.reason || '').trim();
+  const medicine = String(fields.medicine || '').trim();
+  const note = String(fields.note || '').trim();
+  const amount = fields.amount === '' ? 0 : Number(fields.amount);
+  const amountHandling = fields.amountHandling;
+  const visitDateParts = String(fields.date || '').split('-').map(Number);
+  const visitDate = visitDateParts.length === 3
+    ? new Date(visitDateParts[0], visitDateParts[1] - 1, visitDateParts[2], 12)
+    : null;
+  const validVisitDate = visitDate && Number.isFinite(visitDate.getTime()) &&
+    visitDate.getFullYear() === visitDateParts[0] &&
+    visitDate.getMonth() === visitDateParts[1] - 1 &&
+    visitDate.getDate() === visitDateParts[2];
+  const visitedAt = validVisitDate ? visitDate.toISOString() : '';
+  if (!reason) throw new Error('Add the main health concern for this visit.');
+  if (!visitedAt || !Number.isFinite(new Date(visitedAt).getTime())) throw new Error('Choose a valid visit date.');
+  if (fields.date > localDateInputValue(new Date())) throw new Error('Visit date cannot be in the future.');
+  if (!Number.isFinite(amount) || amount < 0) throw new Error('Enter a valid visit amount.');
+  if (!['due', 'paid', 'record_only'].includes(amountHandling)) throw new Error('Choose how the visit amount was handled.');
+  if (amount === 0 && amountHandling !== 'record_only') {
+    throw new Error('Enter an amount or choose “No charge / history only”.');
+  }
+
+  const now = new Date().toISOString();
+  const visit = {
+    id: generateId(),
+    visitedAt,
+    recordedAt: now,
+    reason,
+    medicine,
+    note,
+    amount,
+    amountHandling
+  };
+  if (!Array.isArray(record.medicalVisits)) record.medicalVisits = [];
+  record.medicalVisits.unshift(visit);
+
+  if (amount > 0 && amountHandling !== 'record_only') {
+    const transactionNote = `Visit: ${reason}${medicine ? ` · ${medicine}` : ''}`;
+    const dueTransaction = { id: generateId(), type: 'due', amount, note: transactionNote, createdAt: visitedAt };
+    record.total = Number((record.total + amount).toFixed(2));
+    if (amountHandling === 'due') {
+      if (record.remaining === 0) record.dueSince = visitedAt;
+      record.transactions.unshift(dueTransaction);
+    } else {
+      const paymentTransaction = { id: generateId(), type: 'payment', amount, note: `Paid at visit · ${reason}`, createdAt: visitedAt };
+      record.paid = Number((record.paid + amount).toFixed(2));
+      record.transactions.unshift(dueTransaction, paymentTransaction);
+    }
+    const totals = computeRecordFields(record.total, record.paid);
+    record.remaining = totals.remaining;
+    record.status = totals.status;
+    if (record.remaining === 0) record.dueSince = null;
+  }
+
+  record.updatedAt = now;
+  setRecordsAndSave();
+  showToast(`Visit saved for ${record.name}.`, 'success');
+}
+
 function recordTransaction(id, type, rawAmount, note) {
   const record = state.records.find(item => item.id === id);
   if (!record) throw new Error('Customer not found.');
@@ -1079,7 +1199,13 @@ function reminderMarkup(record) {
 function customerCardMarkup(record) {
   const days = daysPending(record);
   const village = record.village || 'Village not added';
-  const mobile = record.mobile ? `<span><i data-lucide="phone"></i>${escapeHtml(record.mobile)}</span>` : '';
+  const phoneDigits = String(record.mobile || '').replace(/\D/g, '');
+  const phoneInput = String(record.mobile || '').trim().replace(/[^\d+]/g, '');
+  const callNumber = phoneInput.startsWith('+') ? `+${phoneDigits}` : phoneDigits;
+  const customerName = escapeHtml(record.name);
+  const mobile = phoneDigits
+    ? `<div class="customer-contact"><span class="customer-contact-number"><i data-lucide="phone"></i><span>${escapeHtml(record.mobile)}</span></span><div class="customer-contact-actions" role="group" aria-label="Contact ${customerName}"><a class="customer-contact-button customer-contact-call" href="tel:${escapeHtml(callNumber)}" aria-label="Call ${customerName}"><i data-lucide="phone"></i><span>Call</span></a><button class="customer-contact-button customer-contact-whatsapp" type="button" data-action="reminder" data-id="${escapeHtml(record.id)}" aria-label="Open WhatsApp reminder for ${customerName}"><i data-lucide="message-circle"></i><span>WhatsApp</span></button></div></div>`
+    : '<span class="customer-phone-missing"><i data-lucide="phone-off"></i>Phone not added</span>';
   const payment = latestPayment(record);
   return `<article class="customer-card">
     <div class="customer-card-head">${avatarMarkup(record, false)}<div class="customer-main"><h3>${escapeHtml(record.name)}</h3><p>${escapeHtml(village)}</p></div>${statusMarkup(record.status)}</div>
@@ -1790,77 +1916,241 @@ function navigateTo(view) {
   refreshIcons();
 }
 
+function countVisitTerms(visits, getTerms) {
+  const counts = new Map();
+  visits.forEach(visit => {
+    const seenInVisit = new Set();
+    getTerms(visit).forEach(term => {
+      const label = String(term || '').trim();
+      const key = label.toLocaleLowerCase();
+      if (!label || seenInVisit.has(key)) return;
+      seenInVisit.add(key);
+      const current = counts.get(key) || { label, count: 0 };
+      current.count += 1;
+      counts.set(key, current);
+    });
+  });
+  return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
+function buildProfileAnalytics(visits, now) {
+  const issues = countVisitTerms(visits, visit => [visit.reason]);
+  const medicines = countVisitTerms(visits, visit => String(visit.medicine || '').split(/[,;\n|]/));
+  const monthSlots = [];
+  for (let offset = 5; offset >= 0; offset -= 1) {
+    const date = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+    monthSlots.push({
+      date,
+      label: date.toLocaleDateString('en-IN', { month: 'short' }),
+      count: visits.filter(visit => {
+        const visitedAt = new Date(visit.visitedAt);
+        return visitedAt.getFullYear() === date.getFullYear() && visitedAt.getMonth() === date.getMonth();
+      }).length
+    });
+  }
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const weekStart = new Date(today);
+  weekStart.setDate(today.getDate() - 6);
+  const weekSlots = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekStart);
+    date.setDate(weekStart.getDate() + index);
+    return {
+      date,
+      label: date.toLocaleDateString('en-IN', { weekday: 'short' }),
+      count: visits.filter(visit => {
+        const visitedAt = new Date(visit.visitedAt);
+        return visitedAt.getFullYear() === date.getFullYear() &&
+          visitedAt.getMonth() === date.getMonth() &&
+          visitedAt.getDate() === date.getDate();
+      }).length
+    };
+  });
+  return { issues, medicines, monthSlots, weekSlots };
+}
+
+function destroyProfileCharts() {
+  state.profileCharts.forEach(chart => chart.destroy());
+  state.profileCharts = [];
+}
+
 function renderProfile(id) {
   const record = state.records.find(item => item.id === id);
   if (!record) return;
-  const timeline = (record.transactions || []).filter(isValidTransaction)
-    .slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  const activityMarkup = timeline.length
-    ? timeline.map(transaction => `<div class="timeline-item"><span class="timeline-dot ${transaction.type}"><i data-lucide="${transaction.type === 'payment' ? 'arrow-down-left' : 'plus'}"></i></span><div class="timeline-copy"><strong>${transaction.type === 'payment' ? 'Payment received' : 'Due added'}${transaction.note ? ` · ${escapeHtml(transaction.note)}` : ''}</strong><small>${escapeHtml(formatDate(transaction.createdAt, { day: 'numeric', month: 'short', year: 'numeric' }))} · ${escapeHtml(relativeDate(transaction.createdAt))}</small></div><span class="timeline-amount ${transaction.type}">${transaction.type === 'payment' ? '−' : '+'}₹${formatCurrency(transaction.amount)}</span></div>`).join('')
-    : '<p class="settings-intro">No transactions recorded yet.</p>';
+  destroyProfileCharts();
+  const now = new Date();
+  const visits = (record.medicalVisits || []).filter(isValidMedicalVisit)
+    .slice().sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt));
+  const transactions = (record.transactions || []).filter(isValidTransaction)
+    .slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  const analytics = buildProfileAnalytics(visits, now);
+  const monthPayments = transactions.filter(transaction => transaction.type === 'payment' && isSameMonth(transaction.createdAt, now))
+    .reduce((sum, transaction) => sum + Number(transaction.amount), 0);
+  const currentMonthVisits = visits.filter(visit => isSameMonth(visit.visitedAt, now)).length;
+  const lastVisit = visits.length ? new Date(visits[0].visitedAt) : null;
+  const daysSinceVisit = lastVisit ? Math.max(0, calendarDaysBetween(lastVisit, now)) : null;
+  const recentVisits = visits.filter(visit => {
+    const ageDays = calendarDaysBetween(visit.visitedAt, now);
+    return ageDays >= 0 && ageDays <= 90;
+  }).length;
+  const mostCommonIssue = analytics.issues.length ? analytics.issues[0] : null;
+  const paymentProgress = record.total > 0 ? Math.round(record.paid / record.total * 100) : null;
+  const statusPills = [
+    statusMarkup(record.status),
+    daysSinceVisit !== null && daysSinceVisit <= 30 ? '<span class="profile-status-pill active"><i data-lucide="heart-pulse"></i> Active customer</span>' : '',
+    record.remaining > 0 ? '<span class="profile-status-pill due"><i data-lucide="wallet"></i> Outstanding due</span>' : '',
+    record.remaining > 0 && daysPending(record) >= 30 ? '<span class="profile-status-pill follow-up"><i data-lucide="clock-3"></i> Follow up needed</span>' : ''
+  ].filter(Boolean).join('');
+  const medicalAnalyticsMarkup = visits.length
+    ? `<div class="profile-chart-grid">
+        <article class="profile-chart-card"><div class="profile-section-heading"><div><h4>Visit trend</h4><p>Visits across the last 6 months</p></div><i data-lucide="chart-no-axes-column-increasing"></i></div><div class="profile-chart-wrap"><canvas id="profileVisitTrend" aria-label="Monthly visit trend"></canvas></div></article>
+        <article class="profile-chart-card"><div class="profile-section-heading"><div><h4>Common health concerns</h4><p>Counted from recorded visits</p></div><i data-lucide="stethoscope"></i></div><div class="profile-chart-wrap profile-donut-wrap"><canvas id="profileIssueChart" aria-label="Recorded health concerns"></canvas></div><div class="profile-chart-legend" id="profileIssueLegend"></div></article>
+        <article class="profile-chart-card"><div class="profile-section-heading"><div><h4>Medicines recorded</h4><p>Names written in visit notes</p></div><i data-lucide="pill"></i></div>${analytics.medicines.length ? '<div class="profile-chart-wrap"><canvas id="profileMedicineChart" aria-label="Medicines recorded during visits"></canvas></div>' : '<p class="profile-chart-empty">No medicine names recorded yet.</p>'}</article>
+        <article class="profile-chart-card"><div class="profile-section-heading"><div><h4>Recent visit activity</h4><p>Visits over the last 7 days</p></div><i data-lucide="activity"></i></div><div class="profile-chart-wrap"><canvas id="profileVisitFrequency" aria-label="Visit frequency over the last seven days"></canvas></div></article>
+      </div>
+      <div class="profile-medical-tags"><div class="profile-section-heading"><div><h4>Health history tags</h4><p>Based only on recorded visits</p></div></div><div class="profile-tag-list">${analytics.issues.map(issue => `<span class="profile-medical-tag">${escapeHtml(issue.label)} <b>${issue.count}</b></span>`).join('')}</div></div>`
+    : `<div class="profile-chart-empty profile-no-visits"><span class="profile-empty-icon"><i data-lucide="clipboard-plus"></i></span><strong>No medical visits recorded yet</strong><span>Record a visit to start building an accurate health and visit history.</span><button class="button button-primary" type="button" data-action="record-visit" data-id="${escapeHtml(record.id)}"><i data-lucide="plus"></i> Record first visit</button></div>`;
+  const medicalTimelineMarkup = visits.length
+    ? `<div class="profile-timeline">${visits.map((visit, index) => {
+      const date = new Date(visit.visitedAt);
+      const previousDate = index ? new Date(visits[index - 1].visitedAt) : null;
+      const monthLabel = date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+      const groupLabel = !previousDate || previousDate.getMonth() !== date.getMonth() || previousDate.getFullYear() !== date.getFullYear()
+        ? `<h4 class="profile-timeline-group">${escapeHtml(monthLabel)}</h4>`
+        : '';
+      const handlingLabel = visit.amountHandling === 'due' ? 'Added to due' : visit.amountHandling === 'paid' ? 'Paid at visit' : 'History only';
+      return `${groupLabel}<article class="profile-visit-item"><span class="profile-visit-marker"><i data-lucide="heart-pulse"></i></span><div class="profile-visit-content"><div class="profile-visit-top"><div><strong>${escapeHtml(visit.reason)}</strong><small>${escapeHtml(formatDate(visit.visitedAt, { day: 'numeric', month: 'short', year: 'numeric' }))}</small></div><span class="profile-visit-amount ${visit.amountHandling}">${visit.amount ? `₹${formatCurrency(visit.amount)}` : 'No charge'}<small>${handlingLabel}</small></span></div>${visit.medicine ? `<p><i data-lucide="pill"></i><span>${escapeHtml(visit.medicine)}</span></p>` : ''}${visit.note ? `<p class="profile-visit-note">${escapeHtml(visit.note)}</p>` : ''}</div></article>`;
+    }).join('')}</div>`
+    : '<p class="profile-chart-empty">Visit history will appear here after you record the customer’s first visit.</p>';
+  const transactionHistoryMarkup = transactions.length
+    ? `<div class="profile-transaction-list">${transactions.map(transaction => {
+      const date = transaction.createdAt && Number.isFinite(new Date(transaction.createdAt).getTime())
+        ? formatDate(transaction.createdAt, { day: 'numeric', month: 'short', year: 'numeric' })
+        : 'Date not recorded';
+      return `<article class="profile-transaction-item"><span class="timeline-dot ${transaction.type}"><i data-lucide="${transaction.type === 'payment' ? 'arrow-down-left' : 'plus'}"></i></span><div class="profile-transaction-copy"><strong>${transaction.type === 'payment' ? 'Payment received' : 'Due added'}</strong><small>${escapeHtml(transaction.note || date)}${transaction.note ? ` · ${escapeHtml(date)}` : ''}</small></div><span class="timeline-amount ${transaction.type}">${transaction.type === 'payment' ? '−' : '+'}₹${formatCurrency(transaction.amount)}</span></article>`;
+    }).join('')}</div>`
+    : '<p class="profile-chart-empty">No due or payment entries recorded yet.</p>';
+  const paymentGraphMarkup = transactions.length
+    ? `<div class="profile-chart-key"><span><i class="due"></i>Due added</span><span><i class="payment"></i>Payment received</span></div><p class="profile-chart-note">Upward bars add to the balance. Downward bars are payments received.</p><div class="profile-chart-wrap profile-finance-chart"><canvas id="profileAmountChart" aria-label="Customer due additions and payments received"></canvas></div>`
+    : '<p class="profile-chart-empty">A balance graph will appear after recording dues or payments.</p>';
+  const legacyNoteMarkup = record.note
+    ? `<aside class="profile-general-note"><strong><i data-lucide="notebook-pen"></i> General customer note</strong><p>${escapeHtml(record.note)}</p><small>This note is kept separate from visit history.</small></aside>`
+    : '';
+
   byId('profileContent').innerHTML = `
-    <div class="profile-hero"><div class="profile-identity">${avatarMarkup(record, false)}<div><h2 id="profileName">${escapeHtml(record.name)}</h2><p>${escapeHtml(record.village || 'Village not added')}${record.mobile ? ` · ${escapeHtml(record.mobile)}` : ''}</p></div></div>
-      <div class="profile-stats"><div class="profile-stat"><small>Outstanding due</small><strong>₹${formatCurrency(record.remaining)}</strong></div><div class="profile-stat"><small>Account status</small><strong>${statusMarkup(record.status)}</strong></div><div class="profile-stat"><small>Days pending</small><strong>${record.remaining ? `${daysPending(record)} days` : 'All settled'}</strong></div><div class="profile-stat"><small>Total paid</small><strong>₹${formatCurrency(record.paid)}</strong></div></div>
-    </div>
-    <div class="profile-body"><div class="profile-actions"><button class="button button-soft" type="button" data-action="edit" data-id="${escapeHtml(record.id)}"><i data-lucide="square-pen"></i> Edit</button><button class="button button-danger" type="button" data-action="delete" data-id="${escapeHtml(record.id)}"><i data-lucide="trash-2"></i> Delete</button></div>
-      <div class="timeline-heading">Due and payments <span>${timeline.length > 10 ? 'Most recent 10' : `${timeline.length} ${timeline.length === 1 ? 'entry' : 'entries'}`}</span></div>
-      <div class="profile-chart-key"><span><i class="due"></i>Due added</span><span><i class="payment"></i>Payment received</span></div>
-      <p class="profile-chart-note">Bars above ₹0 add to the due. Bars below ₹0 are payments received.</p>
-      <div class="profile-chart-slot"></div>
-      <div class="timeline-heading">Transaction history <span>${timeline.length} ${timeline.length === 1 ? 'entry' : 'entries'}</span></div><div class="timeline">${activityMarkup}</div>
+    <header class="profile-hero">
+      <div class="profile-hero-main"><div class="profile-identity">${avatarMarkup(record, false)}<div class="profile-identity-copy"><p class="eyebrow">CUSTOMER HEALTH &amp; ACCOUNT OVERVIEW</p><h2 id="profileName">${escapeHtml(record.name)}</h2><p><i data-lucide="map-pin"></i>${escapeHtml(record.village || 'Village not added')}<span>·</span><i data-lucide="phone"></i>${record.mobile ? escapeHtml(record.mobile) : 'Phone not added'}</p><small>Member since ${escapeHtml(formatDate(record.createdAt, { day: 'numeric', month: 'short', year: 'numeric' }))} <span>·</span> Last visit ${lastVisit ? escapeHtml(daysSinceVisit === 0 ? 'Today' : `${daysSinceVisit} days ago`) : 'Not recorded'}</small></div></div>
+      <div class="profile-status-pills">${statusPills}</div>
+      </div>
+      <div class="profile-monthly-overview"><div class="profile-overview-title"><span><i data-lucide="sparkles"></i> This month</span><small>Based on saved records</small></div><div class="profile-overview-grid"><div><small>Visits</small><strong>${currentMonthVisits}</strong></div><div><small>Payments</small><strong>₹${formatCurrency(monthPayments)}</strong></div><div><small>Outstanding</small><strong>₹${formatCurrency(record.remaining)}</strong></div><div><small>Common issue</small><strong>${mostCommonIssue ? escapeHtml(mostCommonIssue.label) : '—'}</strong></div></div></div>
+    </header>
+    <div class="profile-body">
+      <div class="profile-actions"><button class="button button-primary" type="button" data-action="record-visit" data-id="${escapeHtml(record.id)}"><i data-lucide="clipboard-plus"></i> Record visit</button><button class="button button-soft" type="button" data-action="edit" data-id="${escapeHtml(record.id)}"><i data-lucide="square-pen"></i> Edit details</button><button class="button button-danger" type="button" data-action="delete" data-id="${escapeHtml(record.id)}"><i data-lucide="trash-2"></i> Delete</button></div>
+      <section class="profile-stat-grid" aria-label="Customer account statistics">
+        <article class="profile-metric-card metric-due"><span class="profile-metric-icon"><i data-lucide="wallet"></i></span><div><small>Outstanding due</small><strong>₹${formatCurrency(record.remaining)}</strong><span>${record.remaining ? `${daysPending(record)} days pending` : 'All balances settled'}</span></div></article>
+        <article class="profile-metric-card metric-paid"><span class="profile-metric-icon"><i data-lucide="badge-indian-rupee"></i></span><div><small>Total paid</small><strong>₹${formatCurrency(record.paid)}</strong><span>Across recorded transactions</span></div></article>
+        <article class="profile-metric-card metric-visits"><span class="profile-metric-icon"><i data-lucide="heart-pulse"></i></span><div><small>Total visits</small><strong>${visits.length}</strong><span>${currentMonthVisits} this month</span></div></article>
+        <article class="profile-metric-card metric-last-visit"><span class="profile-metric-icon"><i data-lucide="calendar-clock"></i></span><div><small>Since last visit</small><strong>${daysSinceVisit === null ? '—' : `${daysSinceVisit}d`}</strong><span>${lastVisit ? escapeHtml(formatDate(lastVisit, { day: 'numeric', month: 'short', year: 'numeric' })) : 'No visit recorded'}</span></div></article>
+      </section>
+      <section class="profile-insight-grid" aria-label="Customer insights">
+        <article><span class="profile-insight-icon insight-blue"><i data-lucide="chart-no-axes-combined"></i></span><div><small>Payment progress</small><strong>${paymentProgress === null ? 'No charges yet' : `${paymentProgress}% paid`}</strong><p>${paymentProgress === null ? 'No financial entries recorded.' : `₹${formatCurrency(record.paid)} paid from ₹${formatCurrency(record.total)} recorded.`}</p></div></article>
+        <article><span class="profile-insight-icon insight-green"><i data-lucide="activity"></i></span><div><small>Recent activity</small><strong>${recentVisits} ${recentVisits === 1 ? 'visit' : 'visits'} in 90 days</strong><p>Counted from structured visit records.</p></div></article>
+        <article><span class="profile-insight-icon insight-orange"><i data-lucide="stethoscope"></i></span><div><small>Most recorded concern</small><strong>${mostCommonIssue ? escapeHtml(mostCommonIssue.label) : 'Not enough history'}</strong><p>${mostCommonIssue ? `Recorded ${mostCommonIssue.count} ${mostCommonIssue.count === 1 ? 'time' : 'times'}.` : 'Record visits to see patterns.'}</p></div></article>
+      </section>
+      <div class="profile-dashboard-grid">
+        <div class="profile-column">
+          <section class="profile-panel"><div class="profile-section-heading"><div><h3>Medical history analytics</h3><p>Patterns from visits you recorded</p></div><i data-lucide="chart-no-axes-combined"></i></div>${medicalAnalyticsMarkup}</section>
+          <section class="profile-panel"><div class="profile-section-heading"><div><h3>Medical visit timeline</h3><p>Health concerns, medicines, and visit amounts</p></div><span class="profile-count-badge">${visits.length}</span></div>${medicalTimelineMarkup}${legacyNoteMarkup}</section>
+        </div>
+        <div class="profile-column">
+          <section class="profile-panel"><div class="profile-section-heading"><div><h3>Due &amp; payment graph</h3><p>Understand how the balance changed</p></div><i data-lucide="chart-no-axes-column-increasing"></i></div>${paymentGraphMarkup}</section>
+          <section class="profile-panel"><div class="profile-section-heading"><div><h3>Transaction history</h3><p>All recorded due additions and payments</p></div><span class="profile-count-badge">${transactions.length}</span></div>${transactionHistoryMarkup}</section>
+        </div>
+      </div>
     </div>`;
-  const chartSlot = byId('profileContent').querySelector('.profile-chart-slot');
-  if (timeline.length) {
-    chartSlot.appendChild(byId('profileChartTemplate').content.cloneNode(true));
-  } else {
-    chartSlot.innerHTML = '<p class="profile-chart-empty">No due or payment entries to chart yet.</p>';
-  }
   byId('profileModal').classList.remove('hidden');
   refreshIcons();
-  renderProfileChart(record);
+  renderProfileCharts(visits, analytics, transactions);
 }
 
-function renderProfileChart(record) {
-  if (state.profileChart) state.profileChart.destroy();
-  state.profileChart = null;
-  const chart = byId('profileAmountChart');
-  if (!chart) return;
+function renderProfileCharts(visits, analytics, transactions) {
+  const canvases = Array.from(byId('profileContent').querySelectorAll('canvas'));
+  if (!canvases.length) return;
   if (typeof Chart === 'undefined') {
-    chart.closest('.profile-chart-wrap').innerHTML = '<p class="profile-chart-empty">The graph is unavailable right now. Your transaction list is below.</p>';
+    canvases.forEach(canvas => {
+      canvas.parentElement.innerHTML = '<p class="profile-chart-empty">Charts are unavailable right now. The recorded history is still shown below.</p>';
+    });
     return;
   }
-  const transactions = (record.transactions || []).filter(isValidTransaction)
-    .slice().sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)).slice(-10);
-  state.profileChart = new Chart(chart.getContext('2d'), {
-    type: 'bar',
-    data: {
-      labels: transactions.map(transaction => formatDate(transaction.createdAt, { day: 'numeric', month: 'short' })),
-      datasets: [{
-        data: transactions.map(transaction => transaction.type === 'payment' ? -Number(transaction.amount) : Number(transaction.amount)),
-        backgroundColor: transactions.map(transaction => transaction.type === 'payment' ? 'rgba(16,185,129,.72)' : 'rgba(239,68,68,.72)'),
-        borderRadius: 5,
-        maxBarThickness: 26
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: { label: item => `${transactions[item.dataIndex].type === 'payment' ? 'Payment' : 'Due'} · ₹${formatCurrency(Math.abs(item.raw))}` } }
-      },
+  const dark = document.body.classList.contains('dark');
+  const gridColor = dark ? 'rgba(148,163,184,.12)' : 'rgba(113,133,151,.14)';
+  const textColor = chartTextColor();
+  const axis = {
+    x: { grid: { display: false }, border: { display: false }, ticks: { color: textColor, font: { family: 'DM Sans', size: 9 } } },
+    y: { beginAtZero: true, border: { display: false }, grid: { color: gridColor }, ticks: { color: textColor, precision: 0, font: { family: 'DM Sans', size: 9 } } }
+  };
+  const makeLineGradient = canvas => {
+    const gradient = canvas.getContext('2d').createLinearGradient(0, 0, 0, 190);
+    gradient.addColorStop(0, dark ? 'rgba(45,197,196,.34)' : 'rgba(37,99,235,.22)');
+    gradient.addColorStop(1, 'rgba(37,99,235,0)');
+    return gradient;
+  };
+  const makeChart = (id, type, data, options) => {
+    const canvas = byId(id);
+    if (!canvas) return null;
+    const chart = new Chart(canvas.getContext('2d'), { type, data, options });
+    state.profileCharts.push(chart);
+    return chart;
+  };
+  const commonOptions = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } };
+  const monthLabels = analytics.monthSlots.map(slot => slot.label);
+  const visitTrendCanvas = byId('profileVisitTrend');
+  if (visitTrendCanvas) {
+    makeChart('profileVisitTrend', 'line', {
+      labels: monthLabels,
+      datasets: [{ data: analytics.monthSlots.map(slot => slot.count), borderColor: dark ? '#36c6c4' : '#3478f6', backgroundColor: makeLineGradient(visitTrendCanvas), fill: true, tension: .38, pointRadius: 3, pointHoverRadius: 5, pointBackgroundColor: dark ? '#36c6c4' : '#3478f6' }]
+    }, { ...commonOptions, scales: axis });
+  }
+
+  const issueColors = ['#3478f6', '#20b99a', '#f59e0b', '#a78bfa', '#f06b80', '#06b6d4', '#5bbd79'];
+  makeChart('profileIssueChart', 'doughnut', {
+    labels: analytics.issues.map(issue => issue.label),
+    datasets: [{ data: analytics.issues.map(issue => issue.count), backgroundColor: analytics.issues.map((_, index) => issueColors[index % issueColors.length]), borderColor: dark ? '#1e293b' : '#ffffff', borderWidth: 3, hoverOffset: 4 }]
+  }, { ...commonOptions, cutout: '68%', plugins: { legend: { display: false }, tooltip: { callbacks: { label: item => ` ${item.label}: ${item.raw} ${item.raw === 1 ? 'visit' : 'visits'}` } } } });
+  const legend = byId('profileIssueLegend');
+  if (legend) legend.innerHTML = analytics.issues.slice(0, 4).map((issue, index) => `<span><i style="--tag-color:${issueColors[index % issueColors.length]}"></i>${escapeHtml(issue.label)} <b>${issue.count}</b></span>`).join('');
+
+  makeChart('profileMedicineChart', 'bar', {
+    labels: analytics.medicines.slice(0, 6).map(item => item.label),
+    datasets: [{ data: analytics.medicines.slice(0, 6).map(item => item.count), backgroundColor: dark ? 'rgba(45,197,196,.76)' : 'rgba(37,99,235,.76)', borderRadius: 6, maxBarThickness: 20 }]
+  }, { ...commonOptions, indexAxis: 'y', scales: { x: axis.y, y: { grid: { display: false }, border: { display: false }, ticks: { color: textColor, font: { family: 'DM Sans', size: 9 } } } } });
+
+  makeChart('profileVisitFrequency', 'line', {
+    labels: analytics.weekSlots.map(slot => slot.label),
+    datasets: [{ data: analytics.weekSlots.map(slot => slot.count), borderColor: dark ? '#a78bfa' : '#8b69e8', backgroundColor: dark ? 'rgba(167,139,250,.22)' : 'rgba(139,105,232,.16)', fill: true, tension: .38, pointRadius: 3, pointBackgroundColor: dark ? '#a78bfa' : '#8b69e8' }]
+  }, { ...commonOptions, scales: axis });
+
+  const chartTransactions = transactions.slice().sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0)).slice(-10);
+  const financeChart = byId('profileAmountChart');
+  if (financeChart) {
+    const financialData = {
+      labels: chartTransactions.map(transaction => formatDate(transaction.createdAt, { day: 'numeric', month: 'short' })),
+      datasets: [{ data: chartTransactions.map(transaction => transaction.type === 'payment' ? -Number(transaction.amount) : Number(transaction.amount)), backgroundColor: chartTransactions.map(transaction => transaction.type === 'payment' ? 'rgba(16,185,129,.78)' : 'rgba(239,68,68,.75)'), borderRadius: 5, maxBarThickness: 25 }]
+    };
+    const financialOptions = {
+      ...commonOptions,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: item => `${chartTransactions[item.dataIndex].type === 'payment' ? 'Payment' : 'Due'} · ₹${formatCurrency(Math.abs(item.raw))}` } } },
       scales: {
-        x: { grid: { display: false }, border: { display: false }, ticks: { color: chartTextColor(), font: { family: 'DM Sans', size: 9 } } },
-        y: { border: { display: false }, grid: { color: document.body.classList.contains('dark') ? 'rgba(148,163,184,.1)' : 'rgba(148,163,184,.15)' }, ticks: { color: chartTextColor(), font: { family: 'DM Sans', size: 9 }, callback: value => `${value < 0 ? '−' : ''}₹${formatCurrency(Math.abs(value))}` } }
+        x: axis.x,
+        y: { ...axis.y, ticks: { ...axis.y.ticks, callback: value => `${value < 0 ? '−' : ''}₹${formatCurrency(Math.abs(value))}` } }
       }
-    }
-  });
+    };
+    makeChart('profileAmountChart', 'bar', financialData, financialOptions);
+  }
 }
 
 function closeProfile() {
   byId('profileModal').classList.add('hidden');
-  if (state.profileChart) state.profileChart.destroy();
-  state.profileChart = null;
+  destroyProfileCharts();
 }
 
 function requestDelete(id) {
@@ -2465,8 +2755,38 @@ function bindEvents() {
       showToast(error.message, 'error');
     }
   });
+  byId('visitForm').addEventListener('submit', event => {
+    event.preventDefault();
+    const id = byId('visitRecordId').value;
+    try {
+      recordMedicalVisit(id, {
+        date: byId('visitDate').value,
+        reason: byId('visitReason').value,
+        medicine: byId('visitMedicine').value,
+        note: byId('visitNote').value,
+        amount: byId('visitAmount').value,
+        amountHandling: byId('visitAmountHandling').value
+      });
+      closeVisitModal();
+      renderProfile(id);
+    } catch (error) {
+      showToast(`Could not save visit: ${error.message}`, 'error');
+    }
+  });
   byId('closeEntryModalBtn').addEventListener('click', closeEntryModal);
   byId('cancelEntryBtn').addEventListener('click', closeEntryModal);
+  byId('closeVisitModalBtn').addEventListener('click', closeVisitModal);
+  byId('cancelVisitBtn').addEventListener('click', closeVisitModal);
+  byId('visitModal').addEventListener('click', event => {
+    if (event.target === event.currentTarget) closeVisitModal();
+  });
+  byId('visitForm').addEventListener('click', event => {
+    const target = event.target instanceof Element ? event.target : null;
+    const button = target && target.closest('[data-visit-reason]');
+    if (!button) return;
+    byId('visitReason').value = button.dataset.visitReason;
+    byId('visitReason').focus();
+  });
   byId('closeProfileModalBtn').addEventListener('click', closeProfile);
   byId('closeStatInsightBtn').addEventListener('click', closeStatInsight);
   byId('statInsightModal').addEventListener('click', event => {
@@ -2535,6 +2855,7 @@ function bindEvents() {
         closeStatInsight();
         renderProfile(id);
         break;
+      case 'record-visit': openVisitModal(id); break;
       case 'reminder': sendReminder(id); break;
       case 'edit':
         closeProfile();
@@ -2602,6 +2923,10 @@ function bindEvents() {
       return;
     }
     if (event.key === 'Escape') {
+      if (!byId('visitModal').classList.contains('hidden')) {
+        closeVisitModal();
+        return;
+      }
       if (!byId('entryModal').classList.contains('hidden')) {
         closeEntryModal();
         return;

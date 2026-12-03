@@ -348,10 +348,27 @@
     </div>
   </div>
 
+  <div id="visitModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="visitModalTitle">
+    <section class="modal-card visit-modal">
+      <header class="modal-heading"><div><p class="eyebrow">CUSTOMER HEALTH HISTORY</p><h2 id="visitModalTitle">Record a visit</h2><p id="visitCustomerName" class="entry-customer"></p></div><button id="closeVisitModalBtn" class="icon-button" type="button" aria-label="Close"><i data-lucide="x"></i></button></header>
+      <form id="visitForm" class="visit-form">
+        <input id="visitRecordId" type="hidden">
+        <label class="field"><span>Visit date *</span><input id="visitDate" type="date" required></label>
+        <label class="field"><span>Main health concern *</span><input id="visitReason" type="text" maxlength="80" required placeholder="e.g. Fever or regular medicine"></label>
+        <div class="visit-reason-chips field-wide" aria-label="Common health concerns"><button type="button" data-visit-reason="Fever">Fever</button><button type="button" data-visit-reason="Cold &amp; Cough">Cold &amp; Cough</button><button type="button" data-visit-reason="Headache">Headache</button><button type="button" data-visit-reason="Stomach Problem">Stomach</button><button type="button" data-visit-reason="Body Pain">Body pain</button><button type="button" data-visit-reason="Regular Medicine">Regular medicine</button></div>
+        <label class="field field-wide"><span>Medicine given <small>Optional</small></span><input id="visitMedicine" type="text" maxlength="180" placeholder="Add medicine names, separated by commas"></label>
+        <label class="field field-wide"><span>Visit note <small>Optional</small></span><textarea id="visitNote" rows="2" maxlength="300" placeholder="A short note to remember next time"></textarea></label>
+        <label class="field"><span>Visit amount</span><div class="amount-input"><span>₹</span><input id="visitAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></div></label>
+        <label class="field"><span>How was it handled? *</span><select id="visitAmountHandling" required><option value="">Choose one</option><option value="due">Add to customer’s outstanding due</option><option value="paid">Customer paid at this visit</option><option value="record_only">No charge / history only</option></select></label>
+        <p class="visit-accounting-hint field-wide"><i data-lucide="info"></i><span>Choosing “paid at this visit” records both the sale and payment, so the customer’s balance stays unchanged.</span></p>
+        <div class="modal-actions field-wide"><button id="cancelVisitBtn" class="button button-soft" type="button">Cancel</button><button class="button button-primary" type="submit"><i data-lucide="check"></i> Save visit</button></div>
+      </form>
+    </section>
+  </div>
+
   <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profileName">
     <div class="modal-card profile-modal"><button id="closeProfileModalBtn" class="icon-button profile-close" type="button" aria-label="Close"><i data-lucide="x"></i></button><div id="profileContent"></div></div>
   </div>
-  <template id="profileChartTemplate"><div class="profile-chart-wrap"><canvas id="profileAmountChart" aria-label="Customer due additions appear above zero and payments received appear below zero"></canvas></div></template>
 
   <div id="deleteConfirmModal" class="modal-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="deleteTitle">
     <div class="modal-card compact-modal"><div class="modal-heading"><div><p class="eyebrow">PLEASE CONFIRM</p><h2 id="deleteTitle">Delete customer?</h2></div><span class="delete-mark"><i data-lucide="triangle-alert"></i></span></div><p class="settings-intro">This removes the customer and their transaction history from this device and from the next sync.</p><p id="deleteTargetName" class="delete-target"></p><div class="modal-actions"><button id="cancelDeleteBtn" class="button button-soft" type="button">Keep customer</button><button id="confirmDeleteBtn" class="button button-danger" type="button">Delete permanently</button></div></div>
